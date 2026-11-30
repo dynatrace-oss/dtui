@@ -166,6 +166,7 @@ unbounded). Opened via drill-down they inherit the selection's scope.
 | RUM sessions | `:sessions` | `user.sessions` | per-app user sessions, duration, errors; session detail = action timeline |
 | Live Debugger breakpoints | `:breakpoints`, `:bp` | `application.snapshots` | breakpoints that *fired* in the timeframe, derived from their snapshots (location, function, hits, hosts, last hit); enter → that breakpoint's snapshots. Configuration and rollout status are not shown — the workspace lookup can create a workspace, and breakpoint writes stay in `dtctl` |
 | Live Debugger snapshots | `:snapshots`, `:snap` | `application.snapshots` | newest-first hit stream; payloads decoded with dtctl's decoder — the inspector shows `variables` (the hit frame's locals) and `stacktrace` first; `c` copies `dtctl get snapshots <id> --decode-snapshots`; entity/logs/events/trace drills |
+| Hotspots (prototype) | `:hotspots`, `:hot`, `:cpu`, `:profile` | code-level analysis API, through dtctl | functions of one process by self and total samples, one lens per thread state plus an `allocations` lens; enter focuses a function (callers, callees); `tab` draws the thread states as a flame graph ([profiling-flamegraph.md](profiling-flamegraph.md)); slow: a first result takes minutes. See [profiling-prototype.md](profiling-prototype.md) |
 | Costs | `:costs`, `:dps` | `dt.system.events` | DPS consumption by capability/entity, trend |
 
 ### Management views (assets — secondary)
@@ -212,6 +213,7 @@ sense. Learn it once, use it on anything:
 | `v` | events | deployments/events | K8s events | evidence events | — |
 | `x` | related entities | host, callers, callees | workload, node, ns | affected entities | source entity |
 | `u` | RUM sessions (frontend detail) | — | — | — | — |
+| `h` | hotspots (code-level profiling) — on a process row only | — | — | — | — |
 | `d` | describe (YAML pager) | ✓ | ✓ | ✓ | ✓ |
 | `o` | open in browser — "open with" picker when several targets apply | ✓ | ✓ | ✓ | ✓ |
 
@@ -293,6 +295,15 @@ pod → workload → namespace → the sibling workload that's actually broken.
 | `ctrl-q` | **reveal query** — open the current view's generated DQL in the query escape hatch |
 | `c` | copy the equivalent dtctl command for the current view |
 | `?` | help overlay (all bindings, per-view) |
+
+On `:hotspots`, `tab` switches between the functions table and the flame
+graph of the same analysis, and the brackets keep the lens strip. On the
+graph the arrows select a frame, whose details follow under it (`P`, `d`),
+and `O` opens its source in the editor: `o` is the Dynatrace UI, `O` the
+file on this machine. The graph's
+own keys (movement along callers and callees, zoom, search) are listed in
+[profiling-flamegraph.md](profiling-flamegraph.md) and at the top of `?` when
+it is opened there.
 
 **Breadcrumbs** render in the header:
 `problems ▸ P-2407 ▸ logs (checkout-svc, 14:02–14:31)` — every element of the
@@ -949,6 +960,11 @@ internal/tui/
   detail.go              # tabbed entity detail page driven by DetailSpec
   problem.go, vulnerability.go   # bespoke tabbed pages
   waterfall.go, timeline.go      # trace waterfall, RUM session timeline
+  flame/, flameview.go,          # flame graph of the hotspots analysis (ADR-0023): the
+  flamedraw.go, flamedetails.go, #   model (flame/, no terminal framework), its screen
+                                 #   and the selected frame's details
+  flamesource.go                 # the key that opens a frame's source (ADR-0024),
+                                 #   over internal/source, which finds the file
   inspector.go, render.go        # record inspector + typed value rendering
   navigator.go           # smartscape navigator (overview / browser / walk)
   home.go, query.go, metrics.go, relations.go, segments.go, links.go
@@ -963,7 +979,12 @@ imports): `internal/tui` imports only dtctl's `pkg/exec` (DQL executor) and
 `internal/tui` except the `dtui` main package and `cmd/web`; no HTTP in
 `internal/tui`; every API call is a `tea.Cmd` goroutine, and stale results
 are dropped by `(owner, seq)` rather than by cancellation (see
-[learnings.md](../dev/learnings.md) section 3).
+[learnings.md](../dev/learnings.md) section 3). The one exception is a spec
+that sets `CancelOnLeave` (the profiling view): its call takes minutes, so the
+view cancels the call's context when it leaves the breadcrumb trail, and
+auto-refresh skips it. Its source keeps a finished analysis, so `r` marks its
+call as a fresh read (`WithFreshRead`, read by the source with `FreshRead`);
+every other fetch reads what the source holds.
 
 ### Refresh & data handling
 
@@ -1096,10 +1117,10 @@ Where this document describes something the code does not yet do, it is one of:
 ## References
 
 - `../dev/learnings.md` — field notes: live-validated DQL/Grail facts, the view extension model, bubbletea message-flow patterns, and how to verify the TUI
-- [dtctl ARCHITECTURE.md](https://github.com/dynatrace-oss/dtctl/blob/main/docs/dev/ARCHITECTURE.md) — prior "Interactive Mode" future idea
-- [dtctl WATCH_MODE_DESIGN.md](https://github.com/dynatrace-oss/dtctl/blob/main/docs/dev/WATCH_MODE_DESIGN.md) — existing live/watch semantics
+- [dtctl ARCHITECTURE.md](https://github.com/Dynatrace/dtctl/blob/main/docs/dev/ARCHITECTURE.md) — prior "Interactive Mode" future idea
+- [dtctl WATCH_MODE_DESIGN.md](https://github.com/Dynatrace/dtctl/blob/main/docs/dev/WATCH_MODE_DESIGN.md) — existing live/watch semantics
 - `pkg/output/progress.go`, `live.go`, `watch.go` — current live rendering
 - `pkg/output/sparkline.go`, `braille.go`, `chart.go`, `barchart.go` — reusable chart renderers
-- `pkg/safety/checker.go`, [dtctl context-safety-levels.md](https://github.com/dynatrace-oss/dtctl/blob/main/docs/dev/context-safety-levels.md) — safety model
+- `pkg/safety/checker.go`, [dtctl context-safety-levels.md](https://github.com/Dynatrace/dtctl/blob/main/docs/dev/context-safety-levels.md) — safety model
 - [dynatrace-for-ai](https://github.com/Dynatrace/dynatrace-for-ai) — skills & workflow prompts that informed the catalog and flows
 - [k9s](https://k9scli.io/) — navigation-model inspiration (aliases, hotkeys, drill-downs)

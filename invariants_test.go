@@ -5,22 +5,35 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
 const modulePath = "github.com/dynatrace-oss/dtui"
 
+// dtctlModulePath is the import prefix the guards below match dtctl packages
+// by. A guard keyed on a stale prefix matches nothing and passes whatever the
+// code imports, so TestDtctlModulePathIsWiredEverywhere holds it to go.mod.
+const dtctlModulePath = "github.com/Dynatrace/dtctl"
+
 // allowedTUIDtctlImports are the only dtctl packages internal/tui may use:
 // the DQL executor and the renderers. Anything else (resource handlers,
 // clients) would be a path to the tenant that bypasses the sources.go seam
 // and, with it, the read-only guarantee (ADR-0011).
 var allowedTUIDtctlImports = map[string]bool{
-	"github.com/dynatrace-oss/dtctl/pkg/exec":   true,
-	"github.com/dynatrace-oss/dtctl/pkg/output": true,
+	dtctlModulePath + "/pkg/exec":   true,
+	dtctlModulePath + "/pkg/output": true,
+}
+
+// isDtctlImport reports whether imp is dtctl or one of its packages (the sdk
+// module included).
+func isDtctlImport(imp string) bool {
+	return imp == dtctlModulePath || strings.HasPrefix(imp, dtctlModulePath+"/")
 }
 
 // importsByFile parses the imports of every non-test Go file under root,
@@ -56,15 +69,25 @@ func importsByFile(t *testing.T, root string) map[string][]string {
 // TestTUIHasNoDirectTenantAccess pins "no HTTP inside internal/tui" and the
 // read-only import graph: every API call goes through an injected Source.
 func TestTUIHasNoDirectTenantAccess(t *testing.T) {
+	seen := 0
 	for file, imports := range importsByFile(t, "internal/tui") {
 		for _, imp := range imports {
 			if imp == "net/http" || strings.HasPrefix(imp, "net/http/") {
 				t.Errorf("%s imports %s: internal/tui must not do HTTP; add a Source in sources.go", file, imp)
 			}
-			if strings.HasPrefix(imp, "github.com/dynatrace-oss/dtctl") && !allowedTUIDtctlImports[imp] {
+			if !isDtctlImport(imp) {
+				continue
+			}
+			seen++
+			if !allowedTUIDtctlImports[imp] {
 				t.Errorf("%s imports %s: only pkg/exec and pkg/output are allowed in internal/tui", file, imp)
 			}
 		}
+	}
+	// internal/tui runs its queries through dtctl's executor, so a walk that
+	// meets no dtctl import is matching the wrong prefix, not a clean tree.
+	if seen == 0 {
+		t.Errorf("no import under internal/tui matches %s: the allowlist checks nothing", dtctlModulePath)
 	}
 }
 
@@ -128,6 +151,121 @@ func TestCatalogIsFrameworkFree(t *testing.T) {
 	}
 }
 
+// flameImports is all the flame graph's model may import: the standard
+// library's arithmetic and text, the measure of a terminal cell, and of this
+// module the catalog, whose text helpers it shares with the tables. A list
+// of what is allowed is shorter than one of what is not, and does not have
+// to foresee the next package.
+var flameImports = map[string]bool{
+	"cmp": true, "math": true, "math/bits": true, "regexp": true, "slices": true, "strings": true,
+	"github.com/mattn/go-runewidth":      true,
+	modulePath + "/internal/tui/catalog": true,
+}
+
+// TestFlameIsFrameworkFree pins the flame graph's model as rules without a
+// screen (ADR-0023): no terminal framework, no file, no clock. What the
+// graph shows for a tree, a size and a key is then tested as plain values.
+func TestFlameIsFrameworkFree(t *testing.T) {
+	seen := 0
+	for file, imports := range importsByFile(t, "internal/tui/flame") {
+		seen++
+		for _, imp := range imports {
+			if !flameImports[imp] {
+				t.Errorf("%s imports %s: the flame model draws nothing and reads nothing (allowed: %v); rendering and keys live in internal/tui",
+					file, imp, slices.Sorted(maps.Keys(flameImports)))
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("no file under internal/tui/flame: the guard checks nothing")
+	}
+}
+
+// sourceImports is all internal/source may import: text, time, and reading
+// files. Nothing in it starts a program or speaks to a network.
+var sourceImports = map[string]bool{
+	"bufio": true, "context": true, "errors": true, "fmt": true, "io": true, "io/fs": true, "net/url": true,
+	"os": true, "path": true, "path/filepath": true, "regexp": true, "slices": true, "strings": true, "time": true,
+}
+
+// sourceOSNames are the names internal/source may take from os: looking at
+// a path, and opening a file for reading. The package starts processes and
+// writes files too, so the import alone says too little.
+var sourceOSNames = map[string]bool{
+	"File": true, "Lstat": true, "Stat": true, "SameFile": true, "OpenFile": true, "O_RDONLY": true,
+}
+
+// sourceOpenFlags is the one file of internal/source that may import
+// syscall, and openFlagNames the names it may take from it: the flag that
+// keeps the open of a named pipe from waiting, and the one that keeps it
+// from following a link. The package holds Exec and Kill too.
+const sourceOpenFlags = "internal/source/open_unix.go"
+
+var openFlagNames = map[string]bool{"O_NONBLOCK": true, "O_NOFOLLOW": true}
+
+// TestSourceLookupRunsNothing pins what opening a frame's source may do
+// (ADR-0024): internal/source reads files and words a link. It starts no
+// program, speaks to no network and knows neither Dynatrace nor a terminal
+// framework, so a frame's name, which is text from the environment, has
+// nothing to reach.
+func TestSourceLookupRunsNothing(t *testing.T) {
+	seen := 0
+	for file, imports := range importsByFile(t, "internal/source") {
+		seen++
+		for _, imp := range imports {
+			allowed, names := sourceImports[imp], map[string]bool(nil)
+			switch {
+			case imp == "os":
+				names = sourceOSNames
+			case imp == "syscall" && filepath.ToSlash(file) == sourceOpenFlags:
+				allowed, names = true, openFlagNames
+			}
+			if !allowed {
+				t.Errorf("%s imports %s: internal/source only reads files under one directory and words a link (allowed: %v)",
+					file, imp, slices.Sorted(maps.Keys(sourceImports)))
+				continue
+			}
+			if names == nil {
+				continue
+			}
+			for _, name := range namesTakenFrom(t, file, imp) {
+				if !names[name] {
+					t.Errorf("%s uses %s.%s: of %s, internal/source may name %v only", file, imp, name, imp, slices.Sorted(maps.Keys(names)))
+				}
+			}
+		}
+	}
+	if seen == 0 {
+		t.Error("no file under internal/source: the guard checks nothing")
+	}
+}
+
+// namesTakenFrom are the names a file selects from the package it imports as
+// pkg. A file that imports it under another name, or into its own scope, is
+// an error: its uses could not be told.
+func namesTakenFrom(t *testing.T, file, pkg string) []string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, imp := range f.Imports {
+		if strings.Trim(imp.Path.Value, `"`) == pkg && imp.Name != nil {
+			t.Errorf("%s imports %s as %s", file, pkg, imp.Name.Name)
+		}
+	}
+	var names []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if x, ok := sel.X.(*ast.Ident); ok && x.Name == pkg {
+				names = append(names, sel.Sel.Name)
+			}
+		}
+		return true
+	})
+	return names
+}
+
 // TestWorkspaceHasNoTenantAccess pins the workspace file as display defaults
 // only (ADR-0005): it cannot reach a tenant, so it cannot carry credentials or
 // actions.
@@ -135,7 +273,7 @@ func TestWorkspaceHasNoTenantAccess(t *testing.T) {
 	for file, imports := range importsByFile(t, "internal/workspace") {
 		for _, imp := range imports {
 			if imp == "net/http" || strings.HasPrefix(imp, "net/http/") ||
-				strings.HasPrefix(imp, "github.com/dynatrace-oss/dtctl") || strings.HasPrefix(imp, modulePath+"/") {
+				isDtctlImport(imp) || strings.HasPrefix(imp, modulePath+"/") {
 				t.Errorf("%s imports %s: internal/workspace holds display defaults only", file, imp)
 			}
 		}
@@ -250,5 +388,82 @@ func TestLintVersionMatchesCI(t *testing.T) {
 	}
 	if makeVer[1] != ciVer[1] {
 		t.Errorf("makefile pins golangci-lint %s, ci.yml %s", makeVer[1], ciVer[1])
+	}
+}
+
+// TestDtctlModulePathIsWiredEverywhere holds every spelling of dtctl's module
+// path to the one go.mod requires. The linker accepts -X for a package that
+// is not in the build and stamps nothing, and an import guard keyed on a
+// stale prefix matches nothing; neither failure shows up anywhere else.
+func TestDtctlModulePathIsWiredEverywhere(t *testing.T) {
+	read := func(path string) string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(data), "\r\n", "\n")
+	}
+	required := regexp.MustCompile(`(?m)^\s*(\S+/dtctl) v\S+`).FindStringSubmatch(read("go.mod"))
+	if required == nil {
+		t.Fatal("go.mod requires no dtctl module")
+	}
+	if required[1] != dtctlModulePath {
+		t.Errorf("go.mod requires %s, dtctlModulePath is %s", required[1], dtctlModulePath)
+	}
+	versionPkg := required[1] + "/pkg/version"
+
+	makeVar := regexp.MustCompile(`(?m)^DTCTL_VERSION_PKG\s*=\s*(\S+)`).FindStringSubmatch(read("makefile"))
+	switch {
+	case makeVar == nil:
+		t.Error("makefile: DTCTL_VERSION_PKG not found")
+	case makeVar[1] != versionPkg:
+		t.Errorf("makefile stamps %s, go.mod builds %s", makeVar[1], versionPkg)
+	}
+
+	// The variable being right proves nothing about the flags that are meant
+	// to use it, so every -X is checked where it is written: its package is
+	// main, the variable, or the path go.mod builds.
+	for _, file := range []string{"makefile", ".goreleaser.yaml"} {
+		stamped := map[string]bool{}
+		for _, m := range regexp.MustCompile(`-X (\S+)\.(\w+)=`).FindAllStringSubmatch(read(file), -1) {
+			pkg, name := m[1], m[2]
+			if pkg == "main" {
+				continue
+			}
+			if file == "makefile" && pkg == "$(DTCTL_VERSION_PKG)" {
+				stamped[name] = true
+				continue
+			}
+			if pkg != versionPkg {
+				t.Errorf("%s stamps %s.%s, go.mod builds %s", file, pkg, name, versionPkg)
+				continue
+			}
+			stamped[name] = true
+		}
+		for _, name := range []string{"Version", "Commit", "Date"} {
+			if !stamped[name] {
+				t.Errorf("%s does not stamp %s.%s", file, versionPkg, name)
+			}
+		}
+	}
+
+	// wasm/build.sh copies dtctl's two modules out of the module cache and
+	// replaces them in a scoped workspace. No workflow runs it, so a stale
+	// path there fails only when someone next builds the extension.
+	wasm := read("wasm/build.sh")
+	for _, want := range []string{
+		"copy_mod " + required[1] + " dtctl\n",
+		"copy_mod " + required[1] + "/sdk dtctl-sdk\n",
+		"replace " + required[1] + " => ./.deps/dtctl\n",
+		"replace " + required[1] + "/sdk => ./.deps/dtctl-sdk\n",
+	} {
+		if !strings.Contains(wasm, want) {
+			t.Errorf("wasm/build.sh lacks %q", strings.TrimSpace(want))
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?m)^(?:copy_mod|replace) (\S+/dtctl(?:/\S+)?) `).FindAllStringSubmatch(wasm, -1) {
+		if m[1] != required[1] && m[1] != required[1]+"/sdk" {
+			t.Errorf("wasm/build.sh names %s, go.mod requires %s", m[1], required[1])
+		}
 	}
 }

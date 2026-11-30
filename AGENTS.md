@@ -25,8 +25,11 @@ A PR that trips one of these is wrong, not the check.
 | **No HTTP inside `internal/tui`.** API-backed views take injected `Source` closures built in `sources.go` (and `cmd/web/sources.go` for the browser build). | [ADR-0011](docs/adr/0011-strictly-read-only.md) | `TestTUIHasNoDirectTenantAccess` |
 | Only the main package and `cmd/web` import `internal/tui`. | layering | `TestOnlyEntryPointsImportTUI` |
 | `internal/tui/catalog` is declarative data: no terminal framework, no module-internal imports. | [ADR-0003](docs/adr/0003-declarative-view-catalog.md) | `TestCatalogIsFrameworkFree` |
+| `internal/tui/flame` is the flame graph's model: no terminal framework, and of this module only the catalog. | [ADR-0023](docs/adr/0023-flame-graph-is-a-bespoke-screen.md) | `TestFlameIsFrameworkFree` |
+| `internal/source` finds a frame's file and words an editor link: it runs no program and opens no connection, and a frame's name only selects among files a walk found. | [ADR-0024](docs/adr/0024-open-a-frames-source-locally.md) | `TestSourceLookupRunsNothing`, `TestResolveIsConfinedToTheRoot` |
 | Agents reach a running TUI only through `dtui send` / `save-preset`: a pushed page or a `W`-equivalent personal preset save, never a context switch or tenant write; the socket is served by the main package, never `internal/tui`. | [ADR-0019](docs/adr/0019-agents-may-navigate-a-listening-tui.md) | `TestTUIOpensNoListener`; review |
 | `internal/workspace` never reaches a tenant and holds no credentials; dtctl owns configuration. | [ADR-0005](docs/adr/0005-dtctl-owns-configuration.md) | `TestWorkspaceHasNoTenantAccess` |
+| dtctl's module path is spelled the same in `go.mod`, the import guards, every `-X` ldflag of `makefile` and `.goreleaser.yaml`, and the module copies and replaces of `wasm/build.sh`. | a stale path stamps nothing and guards nothing, silently | `TestDtctlModulePathIsWiredEverywhere` |
 | **DQL is the substrate.** New views are catalog `Spec`s, not bespoke screens; a bespoke screen needs an ADR. | [ADR-0001](docs/adr/0001-dql-is-the-substrate.md) | review |
 | Every feature passes the six vision gates; the anti-goals are the governance gate. Every view has both exits (`c`, `o`) and fits the query budget. | [vision.md](docs/design/vision.md), [ADR-0013](docs/adr/0013-query-budget.md) | `TestEveryViewHasBothExits`, `TestOpeningAViewFitsQueryBudget`; PR template; review |
 | Public repo: synthetic identifiers only. Never tenant names, URLs or IDs, hostnames, people, customers or ticket keys — in code, tests, goldens, docs or PRs. | privacy | review |
@@ -60,6 +63,10 @@ belongs in a shared file; a third copy is a bug.
 | Need | Shared home |
 | --- | --- |
 | Show tenant-supplied text safely | `catalog.SafeText` (`internal/tui/catalog/format.go`); `sanitizeFrame` (`internal/tui/sanitize.go`) is the last guard |
+| Tenant text on one line of chrome (crumb, caption, footer) | `catalog.OneLine` (`internal/tui/catalog/format.go`); `oneLine` (`internal/tui/table.go`) calls it |
+| Fit a frame label (`package.Class.method`) into a width | `catalog.ShortFrame` (`internal/tui/catalog/profiling.go`) |
+| Centre or wrap a message in a table body | `placeNote` (`internal/tui/table.go`) |
+| Float to `int64` without overflow; "is this an entity id" | `catalog.Int64`, `catalog.EntityID` (`internal/tui/catalog/format.go`) |
 | Severity colors | `internal/tui/catalog/severity.go` |
 | Sparklines | `internal/tui/catalog/spark.go` |
 | Render typed values (ids, timestamps, durations, JSON) | `internal/tui/render.go` |

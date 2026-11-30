@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -23,18 +25,39 @@ type tableView struct {
 	spec  *catalog.Spec
 	scope catalog.Scope
 
-	all  []map[string]any // as fetched
-	rows []map[string]any // after /-filter and sort
+	all []map[string]any // as fetched
+	// summary is the record an API source led its result with to describe it
+	// as a whole (catalog.SummaryKey); nil when it sent none.
+	summary map[string]any
+	rows    []map[string]any // after /-filter and sort
 	scroller
 
 	loading bool
 	err     error
+	// cancel ends the in-flight API call of a CancelOnLeave spec. Such a view
+	// fetches only while it is on the breadcrumb trail: parked says it is off
+	// it, and interrupted that it owes a fetch for when it comes back.
+	cancel      context.CancelFunc
+	parked      bool
+	interrupted bool
+	// started is when the view began to wait for the reading it shows next:
+	// it lasts through a fetch that replaces the call (Refresh) and starts
+	// again when the reading is dropped (dropReading). progress is what the
+	// source said last about the call in flight, and each call has its own.
+	progress *callProgress
+	started  time.Time
+	// fresh marks the next API call as a fresh read (Reload).
+	fresh   bool
 	seq     int
 	dql     string
 	elapsed string
 
 	sortCol  int // -1 = fetch order
 	sortDesc bool
+
+	// flame is the flame graph tab opened from this table (Spec.TabTarget),
+	// kept so that it is found as it was left.
+	flame *flameView
 
 	// Raw reader mode (RawReadable specs — logs): renders the flex body column
 	// file-like and wrapped — content only, so it reads like a log file. Per-
@@ -166,9 +189,11 @@ func (v *tableView) baseColumns() []catalog.Column {
 // primaryTagColumns builds one catalog.Column per active primary_tags.* key.
 // Field is set to the raw "primary_tags.<key>" path; Title is the uppercased
 // key name. No Enrich — these are flat fields already present in the record.
+// They are fields of Grail records, so an API-backed view, whose rows are its
+// source's own, gets none: the columns could only be empty.
 func (v *tableView) primaryTagColumns() []catalog.Column {
 	keys := v.ds.primaryTags
-	if len(keys) == 0 {
+	if len(keys) == 0 || v.spec.API != "" {
 		return nil
 	}
 	cols := make([]catalog.Column, 0, len(keys))
@@ -247,6 +272,7 @@ func (v *tableView) setLens(i int, wrap bool) tea.Cmd {
 	v.scope.Lens = i
 	v.sortCol = -1
 	v.cursor, v.offset = 0, 0
+	v.dropReading()
 	l := v.spec.Lenses[i]
 	return tea.Batch(v.Refresh(), markHistory, status(fmt.Sprintf("lens: %s — %s", l.Name, l.Desc)))
 }
@@ -319,8 +345,26 @@ func (v *tableView) composeRosterDQL() string {
 	return v.spec.Query(s)
 }
 
+// Reload is r: a refresh the user asked for. An API source that keeps its
+// results (the profiling view's analyses) is told so and answers with a new
+// one; a query runs again either way.
+func (v *tableView) Reload() tea.Cmd {
+	v.fresh = true
+	return v.Refresh()
+}
+
 func (v *tableView) Refresh() tea.Cmd {
+	if v.parked {
+		// Nobody watches a view that is off the trail: it fetches when it
+		// is back on it (Returned).
+		v.interrupted = true
+		return nil
+	}
+	v.interrupted = false
 	v.seq++
+	if !v.loading {
+		v.started = catalog.Now()
+	}
 	v.loading = true
 	v.err = nil
 	if cmd := v.discoverCmd(); cmd != nil {
@@ -389,7 +433,22 @@ func (v *tableView) tagDiscoverCmd() tea.Cmd {
 func (v *tableView) fetch() tea.Cmd {
 	v.dql = v.composeDQL()
 	if v.spec.API != "" {
-		return v.ds.call(v, v.seq, v.spec.API, v.scope, v.dql)
+		ctx := context.Background()
+		if v.spec.CancelOnLeave {
+			// A newer fetch supersedes the one in flight: end it, so nothing
+			// keeps polling for a result nobody will read.
+			if v.cancel != nil {
+				v.cancel()
+			}
+			ctx, v.cancel = context.WithCancel(ctx)
+		}
+		if v.fresh {
+			ctx, v.fresh = WithFreshRead(ctx), false
+		}
+		// A line of its own for every call: a source may go on reporting to
+		// a call that was replaced, and that must not reach this one's.
+		v.progress = &callProgress{}
+		return v.ds.call(withProgress(ctx, v.progress), v, v.seq, v.spec.API, v.scope, v.dql)
 	}
 	if v.spec.RecordCap > 0 {
 		return v.ds.queryCapped(v, v.seq, v.dql, v.spec.RecordCap)
@@ -412,9 +471,64 @@ func (v *tableView) hopCmd() tea.Cmd {
 	return v.ds.query(hopOwner{v}, v.seq, q)
 }
 
+// Left parks a CancelOnLeave view that dropped off the breadcrumb trail and
+// ends its in-flight call. The result would be dropped anyway; cancelling
+// stops the source from polling for it. Whether the environment then frees
+// anything is the environment's business: no request tells it.
+func (v *tableView) Left() {
+	if !v.spec.CancelOnLeave {
+		return
+	}
+	v.parked = true
+	if !v.loading || v.cancel == nil {
+		return
+	}
+	v.cancel()
+	v.cancel = nil
+	v.seq++ // the cancelled call's result is stale
+	v.loading = false
+	v.interrupted = true
+}
+
+// Returned puts the view back on the trail and makes up for what it missed
+// while parked: the call Left interrupted, or a refresh it was asked for.
+func (v *tableView) Returned() tea.Cmd {
+	v.parked = false
+	if !v.interrupted {
+		return nil
+	}
+	return v.Refresh()
+}
+
+// AutoRefreshes reports whether the periodic refresh ('R') applies to the
+// view. It does not where a fetch is an analysis the view cancels on leaving:
+// a tick would replace the call in flight every interval, and read again
+// what the source already holds. Only r (Reload) asks for a new analysis.
+func (v *tableView) AutoRefreshes() bool { return !v.spec.CancelOnLeave }
+
 func (v *tableView) SetTimeframe(tf catalog.Timeframe) tea.Cmd {
 	v.scope.Timeframe = tf
+	if v.dropReading() {
+		v.loading = false // another window is another wait: count it from now
+	}
 	return v.Refresh()
+}
+
+// dropReading empties a view whose scope just changed when its spec words a
+// slow wait (Spec.Loading), and reports whether it did. Such a view can wait a
+// minute for the next result, and until then the old rows and the old totals
+// would stand under a breadcrumb that names another lens or window. Every
+// other view keeps its rows in sight for the moment a refetch takes.
+func (v *tableView) dropReading() bool {
+	if v.spec.Loading == nil {
+		return false
+	}
+	v.all, v.rows, v.summary = nil, nil, nil
+	v.cursor, v.offset = 0, 0
+	// The duration was of those rows, and the wait for the next ones starts
+	// here: whether they are another analysis only the source knows.
+	v.elapsed, v.started = "", catalog.Now()
+	return true
 }
 
 func (v *tableView) InputActive() bool { return v.filtering || v.facetMode != facetOff }
@@ -435,14 +549,19 @@ func (v *tableView) Crumb() string {
 		label += "·" + v.spec.LensAt(v.scope.Lens).Name
 	}
 	if v.scope.Arg != "" {
-		label += fmt.Sprintf(" (%s)", strings.ToLower(v.scope.Arg))
+		arg := strings.ToLower(v.scope.Arg)
+		if v.spec.ArgLabel != nil {
+			arg = v.spec.ArgLabel(v.scope.Arg)
+		}
+		// The argument can be a row's own text (a focused function).
+		label += fmt.Sprintf(" (%s)", oneLine(arg))
 	}
 	if v.scope.Entity != nil && v.spec.UsesScope() {
 		name := v.scope.Entity.Name
 		if name == "" {
 			name = v.scope.Entity.ID
 		}
-		label += fmt.Sprintf(" (%s)", name)
+		label += fmt.Sprintf(" (%s)", oneLine(name))
 	}
 	if v.scope.Pattern != "" {
 		label += " [pattern]"
@@ -460,6 +579,45 @@ func (v *tableView) Crumb() string {
 		label += " [" + strings.Join(narrow, " ") + "]"
 	}
 	return label
+}
+
+// setArg applies a command-bar or launch argument: the entity to analyse on
+// an EntityArg spec, the incremental filter on every other. An EntityArg
+// view has no rows without its entity, so an argument that names none is
+// refused (entityArg) and never becomes a filter.
+func (v *tableView) setArg(arg string) error {
+	if !v.spec.EntityArg {
+		v.setFilter(arg)
+		return nil
+	}
+	e, err := entityArg(v.spec, arg)
+	if err != nil {
+		return err
+	}
+	v.scope.Entity = e
+	return nil
+}
+
+// entityArg reads the argument of an EntityArg view: the id of an entity the
+// spec can scope to (Spec.Scopable).
+func entityArg(spec *catalog.Spec, arg string) (*catalog.Entity, error) {
+	if !entityIDRe.MatchString(arg) {
+		return nil, fmt.Errorf("%s: %q is not an entity id (TYPE-<16 hex digits>, upper case)", spec.Name, arg)
+	}
+	e := entityFromID(arg)
+	if spec.Scopable != nil && !spec.Scopable(*e) {
+		return nil, fmt.Errorf("%s does not take a %s (%s)", spec.Name, e.Type, arg)
+	}
+	return e, nil
+}
+
+// CheckEntityArg reports why arg cannot be the argument of the EntityArg
+// view spec (nil: it can), for a caller that still has someone to tell: the
+// command line of a launch or a send. A page request is checked again when
+// it opens.
+func CheckEntityArg(spec *catalog.Spec, arg string) error {
+	_, err := entityArg(spec, arg)
+	return err
 }
 
 // setFilter pre-fills the incremental filter (command-bar args, home jumps).
@@ -507,13 +665,21 @@ func (v *tableView) Hints() []keyHint {
 	}
 	var hints []keyHint
 	if len(v.spec.Lenses) > 0 {
-		if v.lensDigits {
+		switch {
+		case v.lensDigits:
 			hints = append(hints, keyHint{"1-9", "lens"})
-		} else {
+		case v.spec.TabTarget != "":
+			hints = append(hints, keyHint{"[ ]", "lens"})
+		default:
 			hints = append(hints, keyHint{"tab", "lens"})
 		}
 	}
-	if !v.ds.previewOn() {
+	if h, ok := tabHandlers[v.spec.TabTarget]; ok {
+		if label := h.hint(v); label != "" {
+			hints = append(hints, keyHint{"tab", label})
+		}
+	}
+	if !v.ds.previewOn() && !v.spec.NoPreview {
 		hints = append(hints, keyHint{"P", "preview"})
 	}
 	if h, sentinel := enterHandlers[v.spec.EnterTarget]; sentinel {
@@ -534,7 +700,7 @@ func (v *tableView) Hints() []keyHint {
 		}
 	}
 	// Stable order for the drill keys.
-	for _, k := range []string{"l", "s", "m", "p", "v", "u", "e", "a"} {
+	for _, k := range []string{"l", "s", "m", "p", "v", "u", "e", "a", "h"} {
 		if target, ok := v.spec.Drills[k]; ok {
 			hints = append(hints, keyHint{k, target})
 		}
@@ -655,8 +821,17 @@ func (v *tableView) Update(msg tea.Msg) tea.Cmd {
 		}
 		v.loading = false
 		v.err = msg.err
+		v.summary = nil
+		if msg.err != nil {
+			// The error screen replaces the table, so nothing may stay behind
+			// it for enter to act on or the next refresh to repaint.
+			v.dropReading()
+		}
 		if msg.err == nil {
 			v.all = msg.records
+			if v.spec.ReadsSummary() {
+				v.summary, v.all = catalog.SplitSummary(msg.records)
+			}
 			if v.spec.Decode != nil {
 				v.all = v.spec.Decode(v.all)
 			}
@@ -669,8 +844,8 @@ func (v *tableView) Update(msg tea.Msg) tea.Cmd {
 				// nil on empty keeps the spec's declared fallback columns —
 				// deriveColumns would pin a "(no rows)" placeholder.
 				v.dynCols = nil
-				if len(msg.records) > 0 {
-					v.dynCols = deriveColumns(msg.records)
+				if len(v.all) > 0 {
+					v.dynCols = deriveColumns(v.all)
 					// Timestamped tables sample newest-first client-side. The
 					// server query cannot sort blindly — sorting on a field
 					// the table lacks is a hard FIELD_DOES_NOT_EXIST
@@ -686,7 +861,7 @@ func (v *tableView) Update(msg tea.Msg) tea.Cmd {
 				}
 			}
 			if v.onData != nil {
-				v.onData(msg.records)
+				v.onData(v.all)
 			}
 			v.applyFilter()
 			return v.enrich()
@@ -828,16 +1003,20 @@ func (v *tableView) handleKey(msg tea.KeyMsg) tea.Cmd {
 			return v.setLens(v.scope.Lens-1, true)
 		}
 		return status("no lens strip on this view")
-	case "tab":
+	case "tab", "shift+tab":
 		// tab cycles the view's primary strip; on a plain table that is the
 		// lens strip. (A table nested in a detail tab never sees tab — the
-		// page's tab bar claims it first.)
-		if len(v.spec.Lenses) > 0 {
-			return v.setLens(v.scope.Lens+1, true)
+		// page's tab bar claims it first.) A view with a second reading
+		// (Spec.TabTarget) switches to it instead.
+		if h, ok := tabHandlers[v.spec.TabTarget]; ok {
+			return h.open(v)
 		}
-	case "shift+tab":
 		if len(v.spec.Lenses) > 0 {
-			return v.setLens(v.scope.Lens-1, true)
+			step := 1
+			if msg.String() == "shift+tab" {
+				step = -1
+			}
+			return v.setLens(v.scope.Lens+step, true)
 		}
 	case "/":
 		v.filtering = true
@@ -991,10 +1170,15 @@ func (v *tableView) pageSize() int {
 	if v.previewBottom() {
 		chrome += previewBottomH + 1 // panel plus its rule
 	}
-	if v.height > chrome {
-		return v.height - chrome
+	if v.height <= chrome {
+		return 10 // not sized yet
 	}
-	return 10
+	// A caption and a footnote take their lines from the rows, down to one.
+	chrome += len(v.captionLines(v.tableWidth()))
+	if v.footnote() != "" {
+		chrome++
+	}
+	return max(v.height-chrome, 1)
 }
 
 // applyFilter recomputes rows from the fetched page (client-side, consistent
@@ -1030,7 +1214,110 @@ func (v *tableView) View(width, height int) string {
 	if v.reader {
 		return v.renderReader(width, height)
 	}
-	return previewLayout(v.ds.previewOn(), width, height, v.renderTable, v.previewLines)
+	return previewLayout(v.previewOn(), width, height, v.renderTable, v.previewLines)
+}
+
+// tableWidth is the width renderTable gets: the body minus a side preview.
+func (v *tableView) tableWidth() int {
+	if !v.previewSide() {
+		return v.width
+	}
+	return v.width - min(v.width*2/5, 48) - 3
+}
+
+// captionLines lays the spec's caption segments out at the given width,
+// breaking between segments and never inside one, on at most three lines.
+func (v *tableView) captionLines(width int) []string {
+	if v.spec.Caption == nil || v.err != nil || (v.loading && v.summary == nil) {
+		return nil
+	}
+	const sep = " · "
+	var lines []string
+	line := ""
+	for _, seg := range v.spec.Caption(v.scope, v.summary) {
+		seg = oneLine(seg)
+		switch {
+		case line == "":
+			line = seg
+		case lipgloss.Width(line)+lipgloss.Width(sep)+lipgloss.Width(seg) <= width-2:
+			line += sep + seg
+		default:
+			lines = append(lines, line)
+			line = seg
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	if len(lines) > 3 {
+		lines = append(lines[:2], strings.Join(lines[2:], sep))
+	}
+	return lines
+}
+
+// footnote is the spec's line under the rows ("" = none).
+func (v *tableView) footnote() string {
+	if v.spec.Footnote == nil || v.err != nil || v.loading {
+		return ""
+	}
+	return oneLine(v.spec.Footnote(v.scope, v.summary, v.selected()))
+}
+
+// loadingText words the wait for a slow first result: the spec's line, how
+// long the view has waited, and the latest progress the source reported.
+func (v *tableView) loadingText() []string {
+	if v.spec.Loading == nil || !v.loading || len(v.all) > 0 {
+		return nil
+	}
+	text := oneLine(v.spec.Loading(v.scope))
+	if text == "" {
+		return nil
+	}
+	if !v.started.IsZero() {
+		text += " — " + catalog.FormatDuration(catalog.Now().Sub(v.started).Truncate(time.Second))
+	}
+	lines := []string{text}
+	if p := v.progress.get(); p != "" {
+		lines = append(lines, oneLine(p))
+	}
+	return lines
+}
+
+// errorLines lays an error text out in width cells and at most limit lines.
+// An error keeps the lines it came with, blank ones and indentation
+// included: dtctl's query errors are paragraphs with indented examples. Each
+// line may repeat tenant data, so each is made safe on its own (oneLine), and
+// one too long wraps under its own indentation. A text that does not fit ends
+// in a line that says so.
+func errorLines(text string, width, limit int) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimRight(strings.ReplaceAll(line, "\t", "    "), " ")
+		body := strings.TrimLeft(line, " ")
+		// An indentation the width cannot afford is cut, not the text.
+		indent := strings.Repeat(" ", min(len(line)-len(body), max(width/2, 0)))
+		if body = oneLine(body); body == "" {
+			out = append(out, "")
+			continue
+		}
+		for _, part := range wrapLines(body, width-len(indent)) {
+			out = append(out, indent+part)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = append(out[:limit-1], "…")
+	}
+	return out
+}
+
+// placeNote centres a dim line in a body of the given width. One wider than
+// the body wraps instead: wrapping pads to the wrap width, which would push a
+// short line to the left margin.
+func placeNote(text string, width int) string {
+	if lipgloss.Width(text) > width-4 {
+		text = wrap(text, max(width-4, 1))
+	}
+	return lipgloss.PlaceHorizontal(width, lipgloss.Center, theme.Dim.Render(text))
 }
 
 func (v *tableView) renderTable(width, height int) string {
@@ -1088,8 +1375,21 @@ func (v *tableView) renderTable(width, height int) string {
 	}
 
 	if v.err != nil {
-		b.WriteString("\n" + theme.Error.Render("✗ "+wrap(v.err.Error(), width-2)))
+		// The text continues under itself, not under the mark, on as many
+		// lines as the body has left.
+		b.WriteString("\n")
+		room := max(height-strings.Count(b.String(), "\n"), 1)
+		text := strings.Join(errorLines(v.err.Error(), width-2, room), "\n  ")
+		b.WriteString(theme.Error.Render("✗ " + text))
 		return b.String()
+	}
+	for _, line := range v.captionLines(width) {
+		chrome++
+		b.WriteString(" " + theme.Dim.Render(ansi.Truncate(line, width-1, "…")) + "\n")
+	}
+	foot := v.footnote()
+	if foot != "" {
+		chrome++
 	}
 
 	// One gutter cell marks the cursor row; columns share the rest.
@@ -1121,12 +1421,20 @@ func (v *tableView) renderTable(width, height int) string {
 			b.WriteString("\n")
 		}
 	}
+	if wait := v.loadingText(); wait != nil {
+		b.WriteString("\n")
+		for _, line := range wait {
+			b.WriteString("\n" + placeNote(line, width))
+		}
+	}
 	if len(v.rows) == 0 && !v.loading {
 		if v.filter != "" && len(v.all) > 0 {
 			b.WriteString(theme.Dim.Render(fmt.Sprintf("  no rows match %q (%d fetched — esc clears the filter)", v.filter, len(v.all))))
 		} else {
 			empty := "∅ no data in timeframe (last " + v.scope.Timeframe.Label + ")"
-			if len(v.spec.Lenses) > 0 {
+			if own := v.emptyText(); own != "" {
+				empty = "∅ " + own
+			} else if len(v.spec.Lenses) > 0 {
 				what := v.spec.LensAt(v.scope.Lens).Name
 				if what == "all" {
 					what = "data" // "no all in timeframe" reads broken
@@ -1134,10 +1442,24 @@ func (v *tableView) renderTable(width, height int) string {
 				empty = fmt.Sprintf("∅ no %s in timeframe (last %s) — [/] switches lens",
 					what, v.scope.Timeframe.Label)
 			}
-			b.WriteString("\n" + lipgloss.PlaceHorizontal(width, lipgloss.Center, theme.Dim.Render(empty)))
+			b.WriteString("\n" + placeNote(empty, width))
 		}
 	}
+	if foot != "" {
+		// Pinned to the body's last line, under however many rows there are,
+		// and always on a line of its own.
+		gap := max(height-1-strings.Count(b.String(), "\n"), 1)
+		b.WriteString(strings.Repeat("\n", gap) + " " + theme.Dim.Render(ansi.Truncate(foot, width-1, "…")))
+	}
 	return b.String()
+}
+
+// emptyText is the spec's own wording of an empty result ("" = generic).
+func (v *tableView) emptyText() string {
+	if v.spec.Empty == nil {
+		return ""
+	}
+	return catalog.SafeText(v.spec.Empty(v.scope, v.summary))
 }
 
 func (v *tableView) renderRow(i int, widths []int, width int) string {
@@ -1238,16 +1560,12 @@ func (v *tableView) columnWidths(total int) []int {
 	return widths
 }
 
-// flatten collapses line breaks and tabs to single spaces — a multi-line
-// value (SQL statements, log content) must not shear a table row apart.
-func flatten(s string) string {
-	if !strings.ContainsAny(s, "\n\r\t") {
-		return s
-	}
-	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
-		return r == '\n' || r == '\r' || r == '\t' || r == ' '
-	}), " ")
-}
+// oneLine makes text that may repeat tenant data safe for a line of chrome
+// (catalog.OneLine).
+func oneLine(s string) string { return catalog.OneLine(s) }
+
+// flatten collapses line breaks and tabs to single spaces (catalog.Flatten).
+func flatten(s string) string { return catalog.Flatten(s) }
 
 // pad truncates or pads s to exactly w display cells (ANSI-aware).
 func pad(s string, w int) string {

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/dynatrace-oss/dtctl/pkg/exec"
+	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 )
 
@@ -59,6 +60,10 @@ type dataSource struct {
 	// renders the row already fetched), and the size gates in table.go hide
 	// it where it cannot fit.
 	previewOff bool
+
+	// source finds the files of profiled frames under the directory dtui
+	// was started in; nil where there is none to look in.
+	source *sourceLookup
 
 	// primaryTags is the active ordered set of primary_tags.* key names
 	// (bare, without the prefix) contributed by the workspace global config
@@ -222,20 +227,81 @@ type dataMsg struct {
 }
 
 // call runs a named API source asynchronously, delivering the same dataMsg
-// shape as query so owner/seq staleness handling applies unchanged. Like
-// queries, calls are never cancelled mid-flight; stale results are dropped
-// via seq.
-func (d *dataSource) call(owner any, seq int, name string, scope catalog.Scope, dql string) tea.Cmd {
+// shape as query so owner/seq staleness handling applies unchanged. ctx is the
+// caller's: most views pass context.Background() and drop a stale result via
+// seq, like queries; a view whose spec sets CancelOnLeave passes a context it
+// cancels (tableView.fetch), and one built by withProgress to hear how a slow
+// call is going.
+func (d *dataSource) call(ctx context.Context, owner any, seq int, name string, scope catalog.Scope, dql string) tea.Cmd {
+	// Read now, on the update loop, not when the command runs: a context
+	// switch replaces the sources, and a call issued for this environment
+	// must not reach the next one's source with this one's ids.
+	src := d.sources[name]
 	return func() tea.Msg {
 		start := time.Now()
-		src := d.sources[name]
 		if src == nil {
 			return dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start),
 				err: fmt.Errorf("data source %q is not wired", name)}
 		}
-		records, err := src(context.Background(), scope, dql)
+		records, err := src(ctx, scope, dql)
 		return dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start), records: records, err: err}
 	}
+}
+
+// callProgress is what a slow source says about a call still in flight. The
+// source writes it from the call's goroutine and the view reads it on every
+// render, so it is the one piece of view state behind a lock.
+type callProgress struct {
+	mu   sync.Mutex
+	text string
+}
+
+func (p *callProgress) set(text string) {
+	p.mu.Lock()
+	p.text = text
+	p.mu.Unlock()
+}
+
+func (p *callProgress) get() string {
+	if p == nil {
+		return ""
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.text
+}
+
+type progressKey struct{}
+
+func withProgress(ctx context.Context, p *callProgress) context.Context {
+	return context.WithValue(ctx, progressKey{}, p)
+}
+
+// ReportProgress lets a Source say how a slow call is going ("the analysis is
+// still running on the server"). The view that issued the call shows the latest text next
+// to its loading line; a call nobody watches drops it. Exported because
+// sources live in the main package.
+func ReportProgress(ctx context.Context, text string) {
+	if p, ok := ctx.Value(progressKey{}).(*callProgress); ok && p != nil {
+		p.set(text)
+	}
+}
+
+type freshReadKey struct{}
+
+// WithFreshRead marks a call as one the user asked for with r, on a view
+// whose rows are already there: a Source that keeps results answers it with
+// a new one. Every other call (a lens, a drill, a return to the view) reads
+// what the source holds.
+func WithFreshRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freshReadKey{}, true)
+}
+
+// FreshRead reports whether the call was marked by WithFreshRead. Exported,
+// like ReportProgress, because sources live in the main package.
+func FreshRead(ctx context.Context) bool {
+	fresh, _ := ctx.Value(freshReadKey{}).(bool)
+	return fresh
 }
 
 // query runs a DQL query asynchronously. In-flight queries are never

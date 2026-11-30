@@ -19,10 +19,11 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/dynatrace-oss/dtctl/pkg/aidetect"
-	"github.com/dynatrace-oss/dtctl/pkg/exec"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/segment"
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/pkg/aidetect"
+	"github.com/Dynatrace/dtctl/pkg/exec"
+	"github.com/Dynatrace/dtctl/pkg/resources/segment"
+	"github.com/Dynatrace/dtctl/sdk/session"
+	"github.com/dynatrace-oss/dtui/internal/source"
 	"github.com/dynatrace-oss/dtui/internal/workspace"
 
 	"github.com/dynatrace-oss/dtui/internal/tui"
@@ -62,7 +63,8 @@ Views are opened from the command bar (:) by name or alias — arguments
 narrow the jump (:pods checkout, :trace <id>). Every drill-down key
 (l logs, s traces, m metrics, p problems, v events, x relations,
 a log patterns, u sessions) opens the target pre-scoped to the selected
-entity and the active timeframe.
+entity and the active timeframe. On a :processes row, h opens the
+code-level hotspots of that process (prototype).
 '.' pins an entity as the global scope, ctrl+q reveals any view's DQL in
 an editable query, and o deep-links the selection into the Dynatrace UI.
 H opens the navigation history — every page you visited, kept across
@@ -196,6 +198,8 @@ as W would. See dtui send --help.`,
 			SavePreset:       savePersonalPreset(personalPresetsPath(cfg.CurrentContext)),
 			DeletePreset:     deletePersonalPreset(personalPresetsPath(cfg.CurrentContext)),
 		}
+		opts.SourceRoot, opts.Editor, opts.SourceRefused = sourceSettings(os.Getwd, os.UserHomeDir, os.Getenv)
+		opts.EditorUnknown = source.UnknownEditor(os.Getenv)
 		if listen {
 			opts.Listen = listenRemote(remoteSession)
 		}
@@ -516,4 +520,25 @@ func main() {
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}
+}
+
+// sourceSettings says where the files of profiled frames are looked up and
+// which editor opens them (O on the flame graph): the repository dtui was
+// started in, and the editor DTUI_EDITOR, the terminal or VISUAL/EDITOR
+// names. Neither is a setting of the project file: a committed file must
+// not behave differently per machine, and an editor is a person's. refused
+// says why a repository that was found is not looked in (a home directory,
+// a whole volume).
+func sourceSettings(getwd, home func() (string, error), getenv func(string) string) (root, editor, refused string) {
+	dir, err := getwd()
+	if err != nil {
+		return "", "", ""
+	}
+	e, _ := source.DetectEditor(getenv)
+	homeDir, _ := home() // unknown is "": no directory is refused for being it
+	root, err = source.Root(dir, homeDir)
+	if err != nil {
+		refused = err.Error()
+	}
+	return root, e.ID, refused
 }

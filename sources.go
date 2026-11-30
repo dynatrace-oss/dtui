@@ -3,19 +3,20 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/dynatrace-oss/dtctl/pkg/resources/analyzer"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/anomalydetector"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/document"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/iam"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/segment"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/slo"
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/pkg/resources/analyzer"
+	"github.com/Dynatrace/dtctl/pkg/resources/anomalydetector"
+	"github.com/Dynatrace/dtctl/pkg/resources/document"
+	"github.com/Dynatrace/dtctl/pkg/resources/iam"
+	"github.com/Dynatrace/dtctl/pkg/resources/segment"
+	"github.com/Dynatrace/dtctl/pkg/resources/slo"
+	"github.com/Dynatrace/dtctl/sdk/session"
 	"github.com/dynatrace-oss/dtui/internal/tui"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 )
@@ -24,13 +25,15 @@ import (
 // resource handlers. All sources are read-only; construction here keeps
 // internal/tui free of HTTP, mirroring how main.go passes the DQL executor.
 func tuiSources(c *session.Client) map[string]tui.Source {
-	return map[string]tui.Source{
+	sources := map[string]tui.Source{
 		"slos":              sloSource(slo.NewHandler(c)),
 		"anomaly-detectors": detectorSource(anomalydetector.NewHandler(c)),
 		"log-patterns":      logPatternSource(analyzer.NewHandler(c)),
 		"dashboards":        dashboardSource(document.NewHandler(c), c.CurrentUserID),
 		"resolve-users":     userSource(iam.NewHandler(c)),
 	}
+	maps.Copy(sources, profilingSourcesFor(c))
+	return sources
 }
 
 // The source constructors take the slice of their handler they actually

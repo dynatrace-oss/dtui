@@ -1,0 +1,40 @@
+ ▛▞▟ dtui  ·  context:test  ·  ● readonly                                                   last 2h
+ hotspots (shop-backend) › flame·running ──────────────────────────────────────────────────────────
+  running   lock   net_io   disk_io   wait                                                27 levels
+ last 2h (10:00–12:00 UTC) · 77,631 running samples (stacks seen, not time) · all threads, leaf:
+ total
+█all
+▏java.lang.Thread.run
+▏run▏org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run                                ▏
+▏run▏java.util.concurrent.ThreadPoolExecutor$Worker.run                                            ▏
+▏run▏org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun                                  ▏
+▏r…▏▏org.apache.coyote.http11.Http11Processor.service                                             ▏
+▏  ▏▏org.apache.catalina.connector.CoyoteAdapter.service
+   ▏▏org.apache.catalina.core.StandardWrapperValve.invoke
+   ▏▏org.apache.catalina.core.ApplicationFilterChain.doFilter
+   ▏▏org.springframework.security.web.FilterChainProxy.doFilter
+   ▏▏com.example.shop.web.RequestIdFilter.doFilter                                           ▏do…
+   ▏▏com.example.shop.web.TenantFilter.doFilter                                              ▏ha…
+   ▏▏org.springframework.web.servlet.DispatcherServlet.doDispatch
+   ▏▏InvocableHandlerMethod.invokeForRequest    ▏▏handleReturnValue
+   ▏▏▏addItem  ▏listProd…▏▏…▏▏▏▏▏▏▏search     ▏▏ ▏writeInternal
+   ▏▏▏addItem  ▏findProd…▏▏…▏▏▏▏▏▏▏query      ▏▏ ▏c.f.j.databind.ObjectWriter.writeValue
+    ▏▏▏priceC…·▏▏toDto ▏…▏▏▏▏▏▏▏▏▏▏p…▏score   ▏▏ ▏DefaultSerializerProvider.serializeValue
+     ▏▏a…▏▏    ·▏…▏m…  ▏…▏  ▏  ▏ ▏▏  ▏…▏…        ▏CollectionSerializer.serializeContents
+     ▏▏         ▏      ▏…▏  ▏  ▏ ▏               ▏c.f.j.d.ser.BeanSerializer.serialize
+     ▏                 ▏…▏  ▏  ▏ ▏               ▏BeanPropertyWriter.serializeAsField     ▏
+     ▏                 ▏…▏  ▏  ▏ ▏               ▏▏▏▏▏▏getA…▏get…▏…▏…▏▏▏▏▏▏▏▏▏▏▏▏▏▏▏▏▏▏·
+     ▏                      ▏  ▏                 ▏▏·▏▏▏wr…  ▏w…  ▏ ▏ ▏▏·▏··▏▏·▏▏▏▏▏▏▏▏▏
+     ▏                      ▏  ▏                 ·· ··▏…    ▏    · · ·· ·  ·· ▏··▏·····
+     ▏                      ▏  ▏
+     ▏                      ▏  ▏
+     ▏                      ▏  ▏
+     ▏                      ▏  ▏
+ ▸ every running stack of the process
+   self 0 · total 77,631 · 100.0% of all
+   samples    running 77,631 · lock 11,353 · net_io 56,681 · disk_io 3,190 · wait 227,600
+   depth      26 levels
+   starts in  100.0%  java.lang.Thread.run
+
+ ↑↓←→ move  enter zoom  tab functions  / search  # search this  [ ] thread state  P details  ? help
+ ≡ dtctl exec profiling hotspots PROCESS-000000000000A001 --view stacks --show-waiting --limit 0 --…

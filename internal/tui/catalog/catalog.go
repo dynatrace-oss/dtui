@@ -319,6 +319,11 @@ type Spec struct {
 	// sentinel "waterfall" opens the trace waterfall for Trace(rec).
 	EnterTarget string
 	EnterArg    func(rec map[string]any) string
+	// TabTarget names a second reading of the view that tab switches to, in
+	// place of cycling the lens strip, which keeps its brackets. It is a
+	// sentinel the TUI resolves (tabHandlers): "flame-graph" is the flame
+	// graph of the hotspots analysis (ADR-0023).
+	TabTarget string
 	// EnterInheritsScope carries this view's entity scope and server-side
 	// narrowing (searches, facets) into the EnterTarget view, for targets that
 	// list the raw records behind an aggregated row.
@@ -336,7 +341,10 @@ type Spec struct {
 	// Scopable refines CanScope for views whose query composes a filter that
 	// is present but useless for some entity types — traces filter by a
 	// dt.smartscape.* field spans only carry for some types. nil = rely on
-	// the query-diff check alone.
+	// the query-diff check alone. It has a second meaning on a view without
+	// a Query (an API view): there is no query to compare, so Scopable alone
+	// decides, and it is what lets such a view take a pin or an EntityArg at
+	// all. nil there = the view takes no entity.
 	Scopable func(e Entity) bool
 	// Inspect marks rows that, on enter, open the module detail page rather
 	// than navigating to the row's Entity detail page (nil = never). It is for
@@ -411,6 +419,37 @@ type Spec struct {
 	// instead of injecting | filter / | search stages.
 	MetricRoster bool
 
+	// EntityArg makes the view's command-bar argument name the entity it
+	// analyses (`hotspots PROCESS-…`) instead of pre-filling the row filter:
+	// an argument shaped like an entity id becomes the scope's Entity.
+	EntityArg bool
+	// ArgLabel shortens Scope.Arg for the breadcrumb (nil = lowercased as is).
+	ArgLabel func(arg string) string
+	// NoPreview drops the peek pane: the row is its own summary and the table
+	// needs the width.
+	NoPreview bool
+	// CancelOnLeave cancels the view's in-flight API call when the view leaves
+	// the breadcrumb trail, and fetches again if the user comes back to it;
+	// off the trail the view fetches nothing, and auto refresh skips it. For
+	// sources whose call is a slow analysis the environment runs few of.
+	CancelOnLeave bool
+	// Caption renders the line under the status line that says what the rows
+	// are a reading of: the window actually analysed, the totals, a cap. It
+	// gets the source's summary record (see SummaryKey; nil when the source
+	// sent none) and joins the returned segments with " · ".
+	Caption func(s Scope, summary map[string]any) []string
+	// Empty words an empty result ("" = the generic "no data in timeframe").
+	Empty func(s Scope, summary map[string]any) string
+	// Loading words the wait for a slow first result ("" = spinner only).
+	// Setting it also declares the view slow, which changes what the table
+	// does: a lens, a timeframe or an error empties the view and restarts
+	// its wait clock (tableView.dropReading), where every other view keeps
+	// its rows in sight until the refetch answers.
+	Loading func(s Scope) string
+	// Footnote renders one line under the rows ("" = none): a caveat on a
+	// column, or the selected row's untruncated identity.
+	Footnote func(s Scope, summary, selected map[string]any) string
+
 	// FacetPriority pins the most useful facet fields to the top of the picker,
 	// in the given order, ahead of the alphabetical scalars and the discovered
 	// smartscape tag tail (tags:<context> keys, always last) — the "preselected
@@ -476,6 +515,29 @@ func ScanMetricDims(records []map[string]any, exclude map[string]bool, declaredK
 	return dims, primaryTagKeys
 }
 
+// SummaryKey marks the one record an API source may lead its result with to
+// describe the result as a whole (the analysed window, totals, why it is
+// empty): the record carries SummaryKey: true. The table lifts it out before
+// the rows are shown and hands it to the spec's Caption, Empty and Footnote;
+// it does so only for a spec that reads one (ReadsSummary), so a record of any
+// other view is a row whatever its fields are called.
+const SummaryKey = "__summary"
+
+// ReadsSummary reports whether the view's source may lead its result with a
+// summary record: an API view with a seam that takes one.
+func (s *Spec) ReadsSummary() bool {
+	return s.API != "" && (s.Caption != nil || s.Empty != nil || s.Footnote != nil)
+}
+
+// SplitSummary separates a source result into its summary record (nil when
+// the source sent none) and its rows.
+func SplitSummary(records []map[string]any) (summary map[string]any, rows []map[string]any) {
+	if len(records) > 0 && records[0][SummaryKey] == true {
+		return records[0], records[1:]
+	}
+	return nil, records
+}
+
 // UsesScope reports whether a view's query can compose an entity scope.
 func (s *Spec) UsesScope() bool { return s.Kind == KindSignal || s.EntityScoped }
 
@@ -515,10 +577,11 @@ func floorTimeframe(tf Timeframe, min time.Duration, label string) string {
 // on a view whose query ignores scope), the pin must be neither applied nor
 // claimed in the breadcrumb. Scopable catches the subtler case where the
 // filter differs but would match nothing (traces on a non-span-scopable
-// type).
+// type). A view without a query has nothing to compare: it takes a pin only
+// when its Scopable says which entities its source reads.
 func (s *Spec) CanScope(tf Timeframe, e Entity) bool {
 	if s.Query == nil {
-		return false
+		return s.Scopable != nil && s.Scopable(e)
 	}
 	if s.Query(Scope{Timeframe: tf, Entity: &e}) == s.Query(Scope{Timeframe: tf}) {
 		return false
@@ -570,6 +633,7 @@ var specs = []*Spec{
 	frontendsSpec, databasesSpec, genaiSpec, vulnsSpec, attacksSpec, metricsSpec,
 	sessionsSpec, userEventsSpec, bizeventsSpec, breakpointsSpec, snapshotsSpec,
 	patternsSpec, slosSpec, detectorsSpec, dashboardsSpec,
+	hotspotsSpec,
 	syntheticSpec, executionsSpec,
 	dictionarySpec,
 	tablesSpec, bucketsSpec, filesSpec, recordsSpec,

@@ -7,6 +7,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,7 +16,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/dynatrace-oss/dtctl/pkg/exec"
+	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 	"github.com/dynatrace-oss/dtui/internal/tui/theme"
 )
@@ -61,7 +62,22 @@ type Options struct {
 	// Contexts are the configured context names (:ctx without an argument
 	// lists them).
 	Contexts []string
-	// OpenURL opens a Dynatrace intent/app URL ('o' — open in the Dynatrace UI).
+	// SourceRoot is the directory the files of profiled frames are looked up
+	// in (O on the flame graph): the repository dtui was started in. ""
+	// turns the lookup off, which is what a host without a file system does.
+	// Editor names the editor a file is opened in (internal/source's ids);
+	// "" means none is known, and the file's place is copied instead.
+	SourceRoot string
+	Editor     string
+	// EditorUnknown is what DTUI_EDITOR names when it is no editor dtui
+	// knows: the reader is told at the start, and again where an editor
+	// would have been used.
+	EditorUnknown string
+	// SourceRefused says why a repository was found and SourceRoot is ""
+	// all the same (a home directory, a whole volume), for O to say.
+	SourceRefused string
+	// OpenURL opens a Dynatrace intent/app URL ('o' — open in the Dynatrace UI)
+	// and, from the flame graph, a link in an editor's scheme ('O').
 	// nil falls back to launching the system browser (openBrowser); the wasm
 	// host sets it to a JS window.open, since a browser tab can't shell out.
 	// Constructed in the dtui main package (no JS/HTTP in this package).
@@ -247,8 +263,9 @@ type spinnerTickMsg struct{}
 
 func newApp(opts Options) (*app, error) {
 	a := &app{
-		opts:             opts,
-		ds:               &dataSource{exec: opts.Executor, sources: opts.Sources},
+		opts: opts,
+		ds: &dataSource{exec: opts.Executor, sources: opts.Sources,
+			source: newSourceLookup(opts.SourceRoot, opts.Editor).withUnknownEditor(opts.EditorUnknown)},
 		tf:               catalog.DefaultTimeframe,
 		hist:             loadHistory(opts.HistoryPath, opts.ContextName),
 		qhist:            loadQueryHistory(opts.QueryHistoryPath),
@@ -354,17 +371,27 @@ func (a *app) pinRejected(name string) bool {
 
 func (a *app) top() viewModel { return a.stack[len(a.stack)-1] }
 
+// startupNotice is the one line the session starts with, if it has one: the
+// host's own, or else that DTUI_EDITOR names no editor.
+func (a *app) startupNotice() tea.Cmd {
+	switch {
+	case a.opts.StartupNotice != "" && a.opts.StartupNoticeErr:
+		return statusErr(a.opts.StartupNotice)
+	case a.opts.StartupNotice != "":
+		return status(a.opts.StartupNotice)
+	case a.opts.EditorUnknown != "":
+		return statusErr(unknownEditorNotice(a.opts.EditorUnknown))
+	}
+	return nil
+}
+
 func (a *app) Init() tea.Cmd {
 	// Fire the session's derived-field lookups once up front (Azure
 	// subscription names, and any future opaque-id→name mapping). Centralized
 	// here so no view needs a per-type trigger; warm before most lists land.
 	cmds := []tea.Cmd{a.top().Init(), a.ds.ensureDerived()}
-	if a.opts.StartupNotice != "" {
-		if a.opts.StartupNoticeErr {
-			cmds = append(cmds, statusErr(a.opts.StartupNotice))
-		} else {
-			cmds = append(cmds, status(a.opts.StartupNotice))
-		}
+	if notice := a.startupNotice(); notice != nil {
+		cmds = append(cmds, notice)
 	}
 	// Workspace segments resolve asynchronously: the first paint is never
 	// blocked, and the initial unsegmented queries are superseded by the
@@ -464,7 +491,11 @@ func (a *app) dispatch(msg tea.Msg) tea.Cmd {
 		return tea.Batch(cmds...)
 
 	case pushViewMsg:
-		return a.navigate(a.narrowedTable(msg.spec, msg.scope, msg.filter, msg.searches, msg.facets), msg.replace)
+		v, err := a.narrowedTable(msg.spec, msg.scope, msg.filter, msg.searches, msg.facets)
+		if err != nil {
+			return statusErr(err.Error())
+		}
+		return a.navigate(v, msg.replace)
 
 	case NavigateMsg:
 		return a.navigateExternal(msg)
@@ -499,6 +530,36 @@ func (a *app) dispatch(msg tea.Msg) tea.Cmd {
 			entity = *msg.entity
 		}
 		return a.navigate(newMetricChartView(a.ds, msg.key, entity, a.tf), false)
+
+	case flameOpenMsg:
+		// The graph goes on top of the table it belongs to and nothing else.
+		// A message read later finds another top: a second tab finds the
+		// graph, and one read after a context switch finds the new context's
+		// home, which the old context's graph must not cover.
+		if tv, ok := a.top().(*tableView); !ok || tv.flame != msg.view {
+			return nil
+		}
+		return tea.Batch(a.navigate(msg.view, false), a.ds.source.warm())
+
+	case sourceAskMsg:
+		return a.findSource(msg.view, msg.label)
+
+	case sourceFoundMsg:
+		return a.foundSource(msg)
+
+	case sourceWarmMsg:
+		return nil // the next frame is drawn knowing which frames have a file
+
+	case flameBuiltMsg:
+		// The tree was built off the update loop for one view, which may be
+		// covered or off the trail by now: it is that view's either way.
+		return msg.view.Update(msg)
+
+	case popViewMsg:
+		if a.top() != msg.view {
+			return nil // the view that asked has been left already
+		}
+		return a.pop()
 
 	case waterfallMsg:
 		return a.navigate(newWaterfallView(a.ds, msg.traceID, msg.focusSpanID, a.tf, msg.at), false)
@@ -542,6 +603,9 @@ func (a *app) dispatch(msg tea.Msg) tea.Cmd {
 	case refreshTickMsg:
 		if msg.gen != a.refreshGen || refreshIntervals[a.refreshIdx] == 0 {
 			return nil
+		}
+		if !autoRefreshes(a.top()) {
+			return a.scheduleRefresh()
 		}
 		return tea.Batch(a.top().Refresh(), a.scheduleRefresh())
 
@@ -593,9 +657,65 @@ func (a *app) navigate(view viewModel, replace bool) tea.Cmd {
 	}
 	a.recordHistory()
 	return tea.Batch(
+		a.trailChanged(a.prev),
 		view.Update(bodySizeMsg{width: a.width, height: a.bodyHeight()}),
 		view.Init(),
 	)
+}
+
+// trailLeaver is implemented by views that fetch only while they are on the
+// breadcrumb trail: an API call that runs for a minute is not left running,
+// or started, for a view nobody can see.
+type trailLeaver interface {
+	// Left tells the view it dropped off the trail.
+	Left()
+	// Returned tells it that it is on the trail (again); it returns the fetch
+	// that makes up for what Left interrupted, nil when there was nothing.
+	Returned() tea.Cmd
+}
+
+// trailChanged settles the views after the stack changed from before: those
+// no longer on it are told they left, and those on it get to resume. A covered
+// view is still on the trail (esc returns to it), so it keeps running; the
+// '-' stack is not, so a view parked there is interrupted until '-' brings it
+// back. Every place that replaces a.stack calls this.
+func (a *app) trailChanged(before []viewModel) tea.Cmd {
+	on := make(map[viewModel]bool, len(a.stack))
+	for _, v := range a.stack {
+		on[v] = true
+	}
+	for _, v := range before {
+		if l, ok := v.(trailLeaver); ok && !on[v] {
+			l.Left()
+		}
+	}
+	var cmds []tea.Cmd
+	for _, v := range a.stack {
+		if l, ok := v.(trailLeaver); ok {
+			if cmd := l.Returned(); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// autoRefreshes reports whether the periodic refresh applies to a view: every
+// view, unless it says otherwise.
+func autoRefreshes(v viewModel) bool {
+	if r, ok := v.(interface{ AutoRefreshes() bool }); ok {
+		return r.AutoRefreshes()
+	}
+	return true
+}
+
+// reload refreshes a view because the user pressed r, which a view that can
+// tell the difference hears as Reload.
+func reload(v viewModel) tea.Cmd {
+	if r, ok := v.(interface{ Reload() tea.Cmd }); ok {
+		return r.Reload()
+	}
+	return v.Refresh()
 }
 
 func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
@@ -656,12 +776,18 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 			// every table and navigator pane follows it, nested ones
 			// included, and views pushed later inherit it.
 			a.ds.previewOff = !a.ds.previewOff
+			if fv, ok := top.(*flameView); ok {
+				return fv.previewToggled()
+			}
 			if a.ds.previewOff {
 				return status("preview pane off (P restores it)")
 			}
 			cmd := status("preview pane on")
 			if a.width < previewPaneMinWidth && a.bodyHeight() < previewBottomMinHeight {
 				cmd = status("preview on — hidden until the terminal grows")
+			}
+			if tv, ok := top.(*tableView); ok && tv.spec.NoPreview {
+				cmd = status("preview pane on — this view has none")
 			}
 			if nv, ok := top.(*navView); ok {
 				if nv.rightPaneVisible() {
@@ -695,21 +821,27 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 		case "o":
 			return a.openSelection()
 		case "r":
-			return top.Refresh()
+			return reload(top)
 		case "R":
 			a.refreshIdx = (a.refreshIdx + 1) % len(refreshIntervals)
 			a.refreshGen++
 			if refreshIntervals[a.refreshIdx] == 0 {
 				return status("auto-refresh off")
 			}
-			return tea.Batch(
-				status(fmt.Sprintf("auto-refresh every %s", refreshIntervals[a.refreshIdx])),
-				a.scheduleRefresh(),
-			)
+			note := fmt.Sprintf("auto-refresh every %s", refreshIntervals[a.refreshIdx])
+			if !autoRefreshes(top) {
+				note += " — not on this view, where r asks for a new analysis"
+			}
+			return tea.Batch(status(note), a.scheduleRefresh())
 		case "-":
+			if staleFlameTrail(a.prev) {
+				a.prev = nil
+				return status("the flame graph that was left is not of what the functions show now: tab opens it")
+			}
 			if a.prev != nil {
 				a.stack, a.prev = a.prev, a.stack
-				return a.top().Update(bodySizeMsg{width: a.width, height: a.bodyHeight()})
+				return tea.Batch(a.trailChanged(a.prev),
+					a.top().Update(bodySizeMsg{width: a.width, height: a.bodyHeight()}))
 			}
 			return nil
 		case "esc":
@@ -718,21 +850,28 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 			if cmd := top.Update(msg); cmd != nil {
 				return cmd
 			}
-			if len(a.stack) > 1 {
-				a.prev = a.stack
-				popped := top
-				a.stack = a.stack[:len(a.stack)-1]
-				a.notice = queryNotice{} // stale for the view we just left
-				if tf, ok := a.windowBelow[popped]; ok {
-					delete(a.windowBelow, popped)
-					a.tf = tf
-					a.prev = nil // '-' would return to a page on the other window
-				}
-			}
-			return nil
+			return a.pop()
 		}
 	}
 	return top.Update(msg)
+}
+
+// pop leaves the visible view for the one it covers (esc); the first view of
+// the trail has nothing beneath it and stays.
+func (a *app) pop() tea.Cmd {
+	if len(a.stack) < 2 {
+		return nil
+	}
+	a.prev = a.stack
+	popped := a.top()
+	a.stack = a.stack[:len(a.stack)-1]
+	a.notice = queryNotice{} // stale for the view we just left
+	if tf, ok := a.windowBelow[popped]; ok {
+		delete(a.windowBelow, popped)
+		a.tf = tf
+		a.prev = nil // '-' would return to a page on the other window
+	}
+	return a.trailChanged([]viewModel{popped})
 }
 
 // navigateExternal handles a deep-link request from the wasm host (see
@@ -862,20 +1001,26 @@ func (a *app) launchPage(msg NavigateMsg, tf catalog.Timeframe, warns *[]string)
 			*warns = append(*warns, fmt.Sprintf("%s has no %q lens", spec.Name, msg.Lens))
 		}
 	}
-	return a.narrowedTable(spec, scope, strings.TrimSpace(msg.Filter), msg.Searches, facets), nil
+	v, err := a.narrowedTable(spec, scope, strings.TrimSpace(msg.Filter), msg.Searches, facets)
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 // narrowedTable builds a catalog table with its filter and server narrowing
 // in place: they must be set before navigate runs Init, which composes and
-// fires the query.
-func (a *app) narrowedTable(spec *catalog.Spec, scope catalog.Scope, filter string, searches []string, facets []catalog.Facet) *tableView {
+// fires the query. It fails on an argument the view cannot take (setArg).
+func (a *app) narrowedTable(spec *catalog.Spec, scope catalog.Scope, filter string, searches []string, facets []catalog.Facet) (*tableView, error) {
 	v := newTableView(a.ds, spec, scope)
 	if filter != "" {
-		v.setFilter(filter)
+		if err := v.setArg(filter); err != nil {
+			return nil, err
+		}
 	}
 	v.searches = searches
 	v.facets = facets
-	return v
+	return v, nil
 }
 
 // lensIndexByName returns the index of the named lens in the spec, or -1.
@@ -896,9 +1041,17 @@ func (a *app) jumpTo(name, filter string) tea.Cmd {
 		return statusErr(err.Error())
 	}
 	var restored string
+	// An argument that names the view's entity is the scope the user asked
+	// for: the pin was not ignored, it was overruled.
+	named := false
 	if tv, ok := view.(*tableView); ok {
 		if filter != "" {
-			tv.setFilter(filter)
+			// An argument the view cannot take opens nothing: neither a
+			// pinned entity nor the row filter stands in for it.
+			if err := tv.setArg(filter); err != nil {
+				return statusErr(err.Error())
+			}
+			named = tv.spec.EntityArg
 		} else {
 			restored = a.applyLastFilter(tv)
 		}
@@ -908,8 +1061,13 @@ func (a *app) jumpTo(name, filter string) tea.Cmd {
 	isErr := false
 	// The view was built unscoped when the pin didn't apply — say so, so the
 	// user isn't left reading an unfiltered list wondering why.
-	if a.pinRejected(name) {
-		notes = append(notes, fmt.Sprintf("%s can't scope to %s — showing all (ctrl+x unpins)", name, a.pin.Type))
+	if a.pinRejected(name) && !named {
+		note := fmt.Sprintf("%s can't scope to %s — showing all (ctrl+x unpins)", name, a.pin.Type)
+		if spec := catalog.Lookup(name); spec != nil && spec.EntityArg {
+			// Without its entity such a view shows nothing at all.
+			note = fmt.Sprintf("%s can't scope to %s (ctrl+x unpins)", name, a.pin.Type)
+		}
+		notes = append(notes, note)
 		isErr = true
 	}
 	// Same honesty for segments: API-backed views bypass query:execute, so
@@ -1055,6 +1213,7 @@ func (a *app) applyFacetBelow(msg applyFacetMsg) tea.Cmd {
 		}
 		a.prev = a.stack
 		a.stack = a.stack[:i+1]
+		a.trailChanged(a.prev) // a faceted list is never interrupted: no resume to run
 		return tv.addFacet(catalog.Facet{Field: msg.field, Value: msg.value, Tokens: msg.tokens})
 	}
 	return statusErr("no list view beneath to facet")
@@ -1194,7 +1353,7 @@ func (a *app) renderHeader() string {
 		// Dim on API-backed views — the one surface the scope doesn't reach —
 		// so the header never claims a filter that wasn't applied.
 		style := theme.Segment
-		if tv, ok := a.top().(*tableView); ok && tv.spec.API != "" {
+		if readsAnAnalysis(a.top()) {
 			style = theme.Dim
 		}
 		left = append(left, style.Render("◐ "+segmentSummary(a.segApplied)))
@@ -1234,7 +1393,13 @@ func (a *app) renderHeader() string {
 				crumbs[i] = theme.CrumbDim.Render(label)
 			}
 		}
-		line2 = " " + strings.Join(crumbs, theme.CrumbDim.Render(" › "))
+		sep := theme.CrumbDim.Render(" › ")
+		line2 = " " + strings.Join(crumbs, sep)
+		// A trail longer than the terminal loses its start, not its end:
+		// where the reader is now is the one crumb that must be read.
+		for from := 1; lipgloss.Width(line2) > a.width && from < len(crumbs); from++ {
+			line2 = " " + theme.CrumbDim.Render("…") + sep + strings.Join(crumbs[from:], sep)
+		}
 		if fill := a.width - lipgloss.Width(line2) - 2; fill > 0 {
 			line2 += " " + theme.Rule.Render(strings.Repeat("─", fill))
 		}
@@ -1265,36 +1430,77 @@ func (a *app) renderFooter() string {
 		// input-mode hints (the complete set for that mode).
 		hints = a.top().Hints()
 	default:
-		hints = append(a.top().Hints(),
-			keyHint{":", "views"}, keyHint{"t", "timeframe"}, keyHint{"S", "segments"}, keyHint{"r", "refresh"})
+		own := a.top().Hints()
+		global := []keyHint{{":", "views"}, {"t", "timeframe"}, {"S", "segments"}, {"r", "refresh"}}
 		// "esc back" at the stack root would advertise a no-op.
 		if len(a.stack) > 1 {
-			hints = append(hints, keyHint{"esc", "back"})
+			global = append(global, keyHint{"esc", "back"})
 		}
-		hints = append(hints, keyHint{"?", "help"}, keyHint{"q", "quit"})
+		global = append(global, keyHint{"?", "help"}, keyHint{"q", "quit"})
+		if f, ok := a.top().(hintFitter); ok && f.FitHints() {
+			own, global = fitHints(own, global, a.width-1)
+		}
+		hints = slices.Concat(own, global)
 	}
-	var parts []string
-	for _, h := range hints {
-		parts = append(parts, theme.KeyHint.Render(h.Key)+" "+theme.KeyDesc.Render(h.Desc))
-	}
-	line1 := ansi.Truncate(" "+strings.Join(parts, "  "), a.width, "…")
+	line1 := ansi.Truncate(" "+hintLine(hints), a.width, "…")
 
 	var line2 string
 	switch {
+	// A status can repeat tenant text (the command just copied, an error):
+	// like the echo below it is one line of chrome.
 	case a.status != "" && a.statusErr:
-		line2 = " " + theme.Error.Render("✗ "+a.status)
+		line2 = " " + theme.Error.Render("✗ "+oneLine(a.status))
 	case a.status != "":
-		line2 = " " + theme.StatusOK.Render("✓ "+a.status)
+		line2 = " " + theme.StatusOK.Render("✓ "+oneLine(a.status))
 	case a.notice.text != "" && a.notice.warn:
 		line2 = " " + theme.Warn.Render("⚠ "+a.notice.text)
 	case a.notice.text != "":
 		line2 = " " + theme.Echo.Render("≈ "+a.notice.text)
 	default:
+		// Shown on one line and with nothing a terminal would obey; c
+		// copies the command as it is.
 		if echo := a.top().Echo(); echo != "" {
-			line2 = " " + theme.Echo.Render("≡ "+echo)
+			line2 = " " + theme.Echo.Render("≡ "+oneLine(echo))
 		}
 	}
 	return line1 + "\n" + ansi.Truncate(line2, a.width, "…")
+}
+
+// hintFitter is a view whose footer drops whole hints where it would be cut
+// at the terminal's edge. Its Hints are in the order it needs them: the ones
+// a reader cannot do without first.
+type hintFitter interface{ FitHints() bool }
+
+func hintLine(hints []keyHint) string {
+	parts := make([]string, len(hints))
+	for i, h := range hints {
+		parts[i] = theme.KeyHint.Render(h.Key) + " " + theme.KeyDesc.Render(h.Desc)
+	}
+	return strings.Join(parts, "  ")
+}
+
+// hintDropOrder is the order the global hints give way in: the keys that
+// work everywhere and are in the help first, and the help itself never.
+var hintDropOrder = []string{"S", "q", "r", "t", ":", "esc"}
+
+// fitHints drops hints until the line is at most width cells: the global
+// ones in hintDropOrder, then the view's own from the end. The help key
+// stays, since it is where the dropped ones are found.
+func fitHints(own, global []keyHint, width int) (ownFit, globalFit []keyHint) {
+	own, global = slices.Clone(own), slices.Clone(global)
+	fits := func() bool {
+		return lipgloss.Width(hintLine(append(slices.Clone(own), global...))) <= width
+	}
+	for _, key := range hintDropOrder {
+		if fits() {
+			return own, global
+		}
+		global = slices.DeleteFunc(global, func(h keyHint) bool { return h.Key == key })
+	}
+	for len(own) > 0 && !fits() {
+		own = own[:len(own)-1]
+	}
+	return own, global
 }
 
 // activePrimaryTagKeys returns the ordered union of primary_tags.* keys for

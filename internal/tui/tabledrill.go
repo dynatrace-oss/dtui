@@ -18,6 +18,28 @@ type enterHandler struct {
 	hint func(v *tableView) string
 }
 
+// tabHandler is the second reading of a view that tab switches to
+// (Spec.TabTarget): what the footer calls it, and how it opens.
+type tabHandler struct {
+	// hint is "" where the view has no second reading right now.
+	hint func(v *tableView) string
+	open func(v *tableView) tea.Cmd
+}
+
+// tabHandlers registers the TabTarget sentinels. Every Spec.TabTarget must be
+// a key here: TestEnterTargetsAndDrillsResolve enforces it.
+var tabHandlers = map[string]tabHandler{
+	"flame-graph": {
+		open: (*tableView).openFlame,
+		hint: func(v *tableView) string {
+			if catalog.ProfileAllocations(v.scope) || v.err != nil {
+				return "" // the graph is of thread states that loaded; tab says so
+			}
+			return "flame graph"
+		},
+	},
+}
+
 // enterHandlers registers the EnterTarget sentinels that are NOT catalog
 // view names. Every Spec.EnterTarget must be a key here or resolve via
 // catalog.Lookup — TestEnterTargetsAndDrillsResolve enforces it.
@@ -46,6 +68,18 @@ var enterHandlers = map[string]enterHandler{
 				return "model fields"
 			}
 			return "definition"
+		},
+	},
+	"function-focus": {
+		open: (*tableView).openFunctionFocus,
+		hint: func(v *tableView) string {
+			switch {
+			case len(v.rows) == 0:
+				return ""
+			case catalog.ProfileAllocations(v.scope):
+				return "inspect"
+			}
+			return "callers/callees"
 		},
 	},
 	// Page tabs whose rows are slices of the page's own subject (a
@@ -191,6 +225,23 @@ func (v *tableView) openModelFields(rec map[string]any) tea.Cmd {
 	return v.inspect(rec)
 }
 
+// openFunctionFocus pushes the hotspots view focused on the selected row's
+// function: the same process, window and thread state, read as that
+// function's callers and callees. Enter on one of those walks the call graph;
+// esc walks back.
+func (v *tableView) openFunctionFocus(rec map[string]any) tea.Cmd {
+	if catalog.ProfileAllocations(v.scope) {
+		return v.inspect(rec) // an allocation path names no single function
+	}
+	fn, why := catalog.FocusTarget(v.scope, rec)
+	if fn == "" {
+		return status(why)
+	}
+	spec, scope := v.spec, v.scope
+	scope.Arg = fn
+	return func() tea.Msg { return pushViewMsg{spec: spec, scope: scope} }
+}
+
 // openTrace jumps to the waterfall of the selected row's trace, anchored on
 // the span the jump came from (a 500-span trace must not open at the root
 // and leave the user hunting for the row they were standing on).
@@ -230,3 +281,8 @@ func (v *tableView) entityOf(rec map[string]any) *catalog.Entity {
 	}
 	return v.spec.Entity(rec)
 }
+
+// FitHints has the footer drop the least needed hints of a table with a
+// second reading: the tab hint makes its line longer than a common terminal,
+// and what would otherwise be cut off its end is the help key.
+func (v *tableView) FitHints() bool { return v.spec.TabTarget != "" }

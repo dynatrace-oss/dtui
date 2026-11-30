@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dynatrace-oss/dtctl/pkg/resources/analyzer"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/anomalydetector"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/document"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/iam"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/segment"
-	"github.com/dynatrace-oss/dtctl/pkg/resources/slo"
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/pkg/resources/analyzer"
+	"github.com/Dynatrace/dtctl/pkg/resources/anomalydetector"
+	"github.com/Dynatrace/dtctl/pkg/resources/document"
+	"github.com/Dynatrace/dtctl/pkg/resources/iam"
+	"github.com/Dynatrace/dtctl/pkg/resources/segment"
+	"github.com/Dynatrace/dtctl/pkg/resources/slo"
+	"github.com/Dynatrace/dtctl/sdk/session"
 	"github.com/dynatrace-oss/dtui/internal/tui"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 )
@@ -36,7 +36,19 @@ func tuiSources(c *session.Client) map[string]tui.Source {
 		"log-patterns":      logPatternSource(analyzer.NewHandler(c)),
 		"dashboards":        dashboardSource(document.NewHandler(c), c.CurrentUserID),
 		"resolve-users":     userSource(iam.NewHandler(c)),
+		"hotspots":          profilingUnavailable,
+		// The flame graph of the profiling view.
+		catalog.HotspotStacksAPI:      profilingUnavailable,
+		catalog.HotspotStacksFreshAPI: profilingUnavailable,
 	}
+}
+
+// profilingUnavailable answers the profiling view in the browser host, which
+// does not run analyses yet: the sources and their dtctl adapter live in the
+// native main package (profiling.go, profiling_dtctl.go). The view says so
+// instead of failing as an unwired source.
+func profilingUnavailable(context.Context, catalog.Scope, string) ([]map[string]any, error) {
+	return nil, fmt.Errorf("code-level profiling is not available in the browser build yet — the dtui binary has it (dtui hotspots PROCESS-…)")
 }
 
 type sloAPI interface {

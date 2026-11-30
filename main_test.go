@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dynatrace-oss/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/sdk/session"
 	"github.com/dynatrace-oss/dtui/internal/tui"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 	"github.com/dynatrace-oss/dtui/internal/workspace"
@@ -342,5 +342,42 @@ func TestNewTenantClientNamesAuthLoginOnMissingToken(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q should mention %q", err, want)
 		}
+	}
+}
+
+// The source directory is the repository dtui is started in, and the editor
+// is named by the environment; without a working directory there is neither.
+func TestSourceSettings(t *testing.T) {
+	root := t.TempDir()
+	deep := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"DTUI_EDITOR": "cursor"}
+	getenv := func(k string) string { return env[k] }
+	at := func(dir string) func() (string, error) { return func() (string, error) { return dir, nil } }
+	noHome := func() (string, error) { return "", os.ErrNotExist }
+	gotRoot, gotEditor, refused := sourceSettings(at(deep), noHome, getenv)
+	if gotRoot != root || gotEditor != "cursor" || refused != "" {
+		t.Errorf("from %s: root %q, editor %q, refused %q", deep, gotRoot, gotEditor, refused)
+	}
+	// Outside a repository there is no directory to look in, whatever the
+	// editor. (A temporary directory is under no repository.)
+	outside := t.TempDir()
+	if gotRoot, _, refused := sourceSettings(at(outside), noHome, getenv); gotRoot == outside || (gotRoot != "" && !strings.HasPrefix(outside, gotRoot)) || refused != "" {
+		t.Errorf("outside a repository: root %q, refused %q, want none", gotRoot, refused)
+	}
+	// A home directory that is a repository is not looked in, and the
+	// reason is kept for the key to say. The home is the test's own.
+	gotRoot, gotEditor, refused = sourceSettings(at(deep), at(root), getenv)
+	if gotRoot != "" || gotEditor != "cursor" || !strings.Contains(refused, "home directory") {
+		t.Errorf("in a home directory: root %q, editor %q, refused %q", gotRoot, gotEditor, refused)
+	}
+	gotRoot, gotEditor, refused = sourceSettings(func() (string, error) { return "", os.ErrNotExist }, noHome, func(string) string { return "" })
+	if gotRoot != "" || gotEditor != "" || refused != "" {
+		t.Errorf("without a working directory: root %q, editor %q, refused %q", gotRoot, gotEditor, refused)
 	}
 }

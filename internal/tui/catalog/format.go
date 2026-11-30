@@ -4,18 +4,26 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
+// EntityID matches an entity id of either era: Smartscape ("K8S_POD-16HEX")
+// and classic ("CLOUD_APPLICATION-16HEX") ids share the TYPE-16HEX shape.
+var EntityID = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[0-9A-F]{16}$`)
+
 // SafeText makes a tenant-supplied string safe to display: terminal control
 // characters become visible Control Pictures glyphs (ESC → ␛, BEL → ␇),
 // DEL becomes ␡, C1 controls and invalid UTF-8 become U+FFFD, and carriage
-// returns are dropped. Newlines and tabs pass through for the callers' own
-// line handling. Record data can then neither drive the terminal nor skew
-// width math. Display-only: queries and yank keep the raw value.
+// returns are dropped, as are the controls that reorder the text around them
+// (bidirectional marks, embeddings, overrides and isolates), with which a
+// name would read as another one. Newlines and tabs pass through for the
+// callers' own line handling. Record data can then neither drive the
+// terminal nor skew width math. Display-only: queries and yank keep the raw
+// value.
 func SafeText(s string) string {
 	if utf8.ValidString(s) && strings.IndexFunc(s, unsafeRune) < 0 {
 		return s
@@ -24,12 +32,18 @@ func SafeText(s string) string {
 }
 
 func unsafeRune(r rune) bool {
-	return (r < 0x20 && r != '\n' && r != '\t') || (r >= 0x7f && r <= 0x9f)
+	return (r < 0x20 && r != '\n' && r != '\t') || (r >= 0x7f && r <= 0x9f) || bidiControl(r)
+}
+
+// bidiControl reports the characters that set the direction of the text
+// around them and show nothing themselves.
+func bidiControl(r rune) bool {
+	return r == 0x061c || r == 0x200e || r == 0x200f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
 }
 
 func safeRune(r rune) rune {
 	switch {
-	case r == '\r':
+	case r == '\r', bidiControl(r):
 		return -1
 	case r < 0x20 && r != '\n' && r != '\t':
 		return 0x2400 + r
@@ -39,6 +53,22 @@ func safeRune(r rune) rune {
 		return utf8.RuneError
 	}
 	return r
+}
+
+// OneLine makes text that may repeat tenant data safe for one line of the
+// screen: control characters made visible (SafeText) and line breaks folded
+// (Flatten).
+func OneLine(s string) string { return Flatten(SafeText(s)) }
+
+// Flatten collapses line breaks and tabs to single spaces: a multi-line
+// value (SQL statements, log content) must not shear a row apart.
+func Flatten(s string) string {
+	if !strings.ContainsAny(s, "\n\r\t") {
+		return s
+	}
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == '\t' || r == ' '
+	}), " ")
 }
 
 // FormatValue renders an arbitrary record value as table-cell text.
@@ -155,6 +185,22 @@ func FormatBytes(b int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
+}
+
+// Int64 converts a number read from a record to an integer, clamped to what
+// an int64 holds. A plain conversion of a value out of range is not defined:
+// 2^63, which is what the largest int64 becomes as a float64, converts to the
+// most negative number on amd64. NaN is 0.
+func Int64(f float64) int64 {
+	switch {
+	case math.IsNaN(f):
+		return 0
+	case f >= math.MaxInt64:
+		return math.MaxInt64
+	case f <= math.MinInt64:
+		return math.MinInt64
+	}
+	return int64(f)
 }
 
 // FormatBytesStr renders a byte count held as a string field.

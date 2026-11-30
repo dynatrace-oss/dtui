@@ -1,0 +1,50 @@
+ ▛▞▟ dtui  ·  context:test  ·  ● readonly                                                                                                               last 2h
+ hotspots (shop-backend) › flame·running ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  running   lock   net_io   disk_io   wait                                                                                                            27 levels
+ last 2h (10:00–12:00 UTC) · 77,631 running samples (stacks seen, not time) · all threads, leaf: total
+█all
+▏java.lang.Thread.run
+▏run   ▏org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run                                                                                        ▏…
+▏run   ▏java.util.concurrent.ThreadPoolExecutor$Worker.run                                                                                                    ▏▏
+▏run  ▏▏org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun                                                                                          ▏▏
+▏rebu…▏▏org.apache.coyote.http11.Http11Processor.service
+▏…     ▏org.apache.catalina.connector.CoyoteAdapter.service                                                                                                 ▏…
+       ▏org.apache.catalina.core.StandardWrapperValve.invoke
+       ▏org.apache.catalina.core.ApplicationFilterChain.doFilter
+       ▏org.springframework.security.web.FilterChainProxy.doFilter
+       ▏com.example.shop.web.RequestIdFilter.doFilter                                                                                                ▏doFi…
+       ▏com.example.shop.web.TenantFilter.doFilter                                                                                                   ▏hash…
+       ▏org.springframework.web.servlet.DispatcherServlet.doDispatch
+       ▏o.s.web.method.support.InvocableHandlerMethod.invokeForRequest        ▏▏o.s.w.s.m.m.a.RequestResponseBodyMethodProcessor.handleReturnValue
+       ▏▏▏addItem       ▏listProducts   ▏…▏p…▏▏▏…▏▏▏▏▏▏▏search           ▏▏▏▏▏ ▏o.s.h.c.json.AbstractJackson2HttpMessageConverter.writeInternal
+       ▏▏▏addItem       ▏findProducts   ▏…▏p…▏▏▏…▏▏▏▏▏▏▏query            ▏▏▏▏▏ ▏com.fasterxml.jackson.databind.ObjectWriter.writeValue
+       ▏▏▏priceCart    ·▏…▏toDto    ▏fi…▏·▏▏…·▏▏·▏▏▏▏▏▏▏pa…▏Ranker.score ▏▏▏▏▏ ▏c.f.jackson.databind.ser.DefaultSerializerProvider.serializeValue
+         ▏apply▏▏…      · ▏f…▏ma…   ▏in…  ▏           ▏▏…  ▏te…▏g…        ▏  ▏ ▏c.f.jackson.databind.ser.std.CollectionSerializer.serializeContents
+         ▏…               ▏…        ▏do…              ▏                   ▏  ▏ ▏com.fasterxml.jackson.databind.ser.BeanSerializer.serialize
+                                    ▏li…              ▏                   ▏  ▏ ▏c.f.jackson.databind.ser.BeanPropertyWriter.serializeAsField    ▏…
+                                    ▏▏n…              ▏                   ▏  ▏ ▏▏▏▏▏…▏▏getAttri…▏getDes…▏g…▏g…▏g…▏…▏▏▏▏▏▏▏▏▏▏▏▏▏▏▏▏…▏▏▏▏▏▏▏▏·
+                                    ▏                                          ▏▏▏▏▏…▏▏▏write…  ▏▏wri…  ▏… ▏… ▏▏ ▏▏▏··▏·▏▏▏▏▏▏·▏▏▏▏…▏·▏▏··▏·
+                                    ▏                                          ····▏ ▏ ▏…        ▏      ▏  ▏   ·  ·   ▏ ▏·▏·▏▏ ···▏ · ··  ▏
+                                    ▏
+                                    ▏
+                                    ▏
+                                    ▏
+ ▸ every running stack of the process
+   self 0 · total 77,631 · 100.0% of all
+   samples    running 77,631 · lock 11,353 · net_io 56,681 · disk_io 3,190 · wait 227,600
+   depth      26 levels
+   starts in  100.0%  java.lang.Thread.run
+
+
+
+
+
+
+
+
+
+
+
+
+ ↑↓←→ move  enter zoom  tab functions  / search  # search this  [ ] thread state  P details  : views  t timeframe  r refresh  esc back  ? help  q quit
+ ≡ dtctl exec profiling hotspots PROCESS-000000000000A001 --view stacks --show-waiting --limit 0 --default-timeframe-start 'now()-2h'
