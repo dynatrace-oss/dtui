@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints the gremlins --exclude-files flags that restrict a run to one shard
-# of the module, so the full mutation run can split across parallel jobs.
+# of the module, so a mutation run can split across parallel jobs.
 #
 #   scripts/mutation-shard.sh <dry-run.json> <index> <total>    # index is 1-based
 #

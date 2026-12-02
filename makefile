@@ -1,4 +1,4 @@
-.PHONY: all build install test test-coverage mutation mutation-shard mutation-merge mutation-diff vet lint fmt clean third-party-licenses
+.PHONY: all build install test test-coverage mutation mutation-shard mutation-merge mutation-diff mutation-diff-shard vet lint fmt clean third-party-licenses
 
 # Leading "v" stripped so local builds report the same shape as release builds.
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || echo dev)
@@ -66,14 +66,14 @@ test-coverage:
 # Mutation testing over the whole module (slow: every mutant recompiles its
 # package). Reports lived mutants; no threshold.
 mutation:
-	@$(GREMLINS) unleash -S lt --workers $(MUTATION_WORKERS) -o mutation.json .
+	@$(GREMLINS) unleash -S kltv --workers $(MUTATION_WORKERS) -o mutation.json .
 	@scripts/mutation-report.sh mutation.json
 
 # One of MUTATION_SHARDS slices of the full run (MUTATION_SHARD is 1-based),
 # written to mutation-<shard>.json; mutation-merge combines the slices.
 mutation-shard:
 	@$(GREMLINS) unleash --dry-run -o mutation-dry.json . >/dev/null
-	@$(GREMLINS) unleash -S lt --workers $(MUTATION_WORKERS) \
+	@$(GREMLINS) unleash -S kltv --workers $(MUTATION_WORKERS) \
 		$$(scripts/mutation-shard.sh mutation-dry.json $(MUTATION_SHARD) $(MUTATION_SHARDS)) \
 		-o mutation-$(MUTATION_SHARD).json .
 
@@ -86,8 +86,16 @@ mutation-merge:
 # MUTATION_THRESHOLD percent efficacy once at least MUTATION_MIN_JUDGED
 # mutants were judged.
 mutation-diff:
-	@$(GREMLINS) unleash -S lt --diff $(MUTATION_BASE) -o mutation.json .
+	@$(GREMLINS) unleash -S kltv --diff $(MUTATION_BASE) -o mutation.json .
 	@scripts/mutation-report.sh mutation.json $(MUTATION_THRESHOLD) $(MUTATION_MIN_JUDGED)
+
+# One of MUTATION_SHARDS slices of the changed-lines run. CI shards these
+# across parallel jobs and merges them with mutation-merge.
+mutation-diff-shard:
+	@$(GREMLINS) unleash --dry-run --diff $(MUTATION_BASE) -o mutation-dry.json . >/dev/null
+	@$(GREMLINS) unleash -S kltv --workers $(MUTATION_WORKERS) --diff $(MUTATION_BASE) \
+		$$(scripts/mutation-shard.sh mutation-dry.json $(MUTATION_SHARD) $(MUTATION_SHARDS)) \
+		-o mutation-$(MUTATION_SHARD).json .
 
 vet:
 	@go vet ./...
