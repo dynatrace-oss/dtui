@@ -42,8 +42,9 @@ jobs:
       # `for len(body) < height-2` in home.go) and eat the runner's memory in
       # seconds, so the runner dies. Capping each process's data segment makes
       # such a test binary crash on its own, which counts as a killed mutant.
-      # On a timeout gremlins kills `go test` but not the test binary it
-      # spawned, so the short test timeout also stops orphaned loops.
+      # GOFLAGS bounds the coverage run; mutant timeouts come from
+      # timeout-coefficient in .gremlins.yaml because gremlins passes each
+      # test an explicit -timeout.
       - name: Mutation test the shard
         env:
           GOFLAGS: -timeout=2m
