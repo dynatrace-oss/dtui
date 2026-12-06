@@ -1,0 +1,98 @@
+name: dependabot-notices
+
+# Dependabot cannot run post-update hooks, and the committed third_party/ bundle
+# is derived from go.mod. Regenerate it on same-repository Dependabot PRs when a
+# Go dependency update makes it stale. The push uses GITHUB_TOKEN: GitHub may
+# require a maintainer to approve the follow-up CI run once, but no secret or
+# GitHub App is needed.
+#
+# This is intentionally separate from ci.yml: the normal third-party-notices
+# gate stays read-only for human and fork PRs.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+concurrency:
+  group: dependabot-notices-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  update-third-party-notices:
+    name: Update third-party notices
+    # The PR author is stable across synchronizes; github.actor becomes the
+    # actor that pushed the latest commit, including this workflow itself.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the regenerated bundle to the Dependabot branch
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          # The write token is not present while dependency content is being
+          # downloaded and inspected; the push step authenticates explicitly.
+          persist-credentials: false
+
+      - name: Validate the dependency update
+        id: validate
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          if ! printf '%s\n' "$changed" | grep -Eq '^(go\.mod|go\.sum)$'; then
+            echo "No Go module dependency change; nothing to regenerate."
+            echo "go-update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          unexpected="$(printf '%s\n' "$changed" | grep -Ev '^(go\.mod|go\.sum|third_party/(licenses\.csv|THIRD_PARTY_LICENSES\.txt))$' || true)"
+          if [ -n "$unexpected" ]; then
+            echo "::notice::Skipping regeneration because the PR contains files outside the Go dependency update:"
+            printf '%s\n' "$unexpected"
+            echo "go-update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "go-update=true" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        if: steps.validate.outputs.go-update == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Regenerate third-party notices
+        if: steps.validate.outputs.go-update == 'true'
+        run: |
+          go mod download
+          scripts/third-party-licenses.sh
+
+      - name: Commit and push stale notices
+        if: steps.validate.outputs.go-update == 'true'
+        env:
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PUSH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- third_party/; then
+            echo "third_party/ is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add third_party/licenses.csv third_party/THIRD_PARTY_LICENSES.txt
+          git commit -m "chore(deps): update third-party notices"
+          # A plain push is deliberate: if Dependabot rebases first, this fails
+          # instead of overwriting it, and the next synchronize run regenerates.
+          git remote set-url origin "https://x-access-token:${PUSH_TOKEN}@github.com/${REPOSITORY}.git"
+          git push origin "HEAD:$HEAD_BRANCH"

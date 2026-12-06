@@ -54,6 +54,13 @@ the result (`make third-party-licenses`) whenever `go.mod` changes. The
 `Third-party notices` CI job regenerates them and fails the PR if the committed
 files differ, so dependency bumps cannot ship stale notices.
 
+Same-repository Dependabot Go module PRs are repaired by
+`.github/workflows/dependabot-notices.yml`: when regeneration produces a diff,
+the workflow commits it back to the Dependabot branch. That push uses
+`GITHUB_TOKEN`, so GitHub can require one maintainer approval before the
+follow-up PR checks run. For human PRs, contributors still regenerate and
+commit these files themselves.
+
 - A module that ships no license file needs its text in
   `third_party/supplemental/<module>/`; the script fails otherwise. Today
   only the Go standard library needs one: toolchain distributions do not all
