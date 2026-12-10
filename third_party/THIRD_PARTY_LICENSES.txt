@@ -6,7 +6,7 @@ scripts/third-party-licenses.sh; third_party/licenses.csv lists each module,
 version, license and the targets it is built into.
 
 ================================================================================
-github.com/Dynatrace/dtctl v0.46.0 (Apache-2.0)
+github.com/Dynatrace/dtctl v0.49.0 (Apache-2.0)
 ================================================================================
 
 --- LICENSE ---
@@ -215,7 +215,7 @@ github.com/Dynatrace/dtctl v0.46.0 (Apache-2.0)
 
 
 ================================================================================
-github.com/Dynatrace/dtctl/sdk v0.46.0 (Apache-2.0)
+github.com/Dynatrace/dtctl/sdk v0.49.0 (Apache-2.0)
 ================================================================================
 
 --- LICENSE ---
@@ -480,7 +480,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/andybalholm/brotli v1.2.8 (MIT)
+github.com/andybalholm/brotli v1.3.0 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -631,7 +631,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ================================================================================
-github.com/charmbracelet/bubbles v1.0.0 (MIT)
+github.com/charmbracelet/bubbles v1.0.1 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -660,7 +660,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/charmbracelet/bubbletea v1.3.10 (MIT)
+github.com/charmbracelet/bubbletea v1.3.11 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -718,7 +718,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/charmbracelet/glamour v1.0.0 (MIT)
+github.com/charmbracelet/glamour v1.0.1 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -776,7 +776,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/charmbracelet/x/ansi v0.11.9 (MIT)
+github.com/charmbracelet/x/ansi v0.12.0 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -1919,7 +1919,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/klauspost/compress v1.20.2 (Apache-2.0 AND BSD-3-Clause AND MIT)
+github.com/klauspost/compress v1.20.5 (Apache-2.0 AND BSD-3-Clause AND MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -2616,7 +2616,7 @@ THE SOFTWARE.
 
 
 ================================================================================
-github.com/parquet-go/bitpack v1.0.0 (Apache-2.0)
+github.com/parquet-go/bitpack v1.1.1 (Apache-2.0)
 ================================================================================
 
 --- LICENSE ---
@@ -2825,7 +2825,7 @@ github.com/parquet-go/bitpack v1.0.0 (Apache-2.0)
 
 
 ================================================================================
-github.com/parquet-go/jsonlite v1.0.0 (MIT)
+github.com/parquet-go/jsonlite v1.5.7 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -2854,7 +2854,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/parquet-go/parquet-go v0.32.0 (Apache-2.0)
+github.com/parquet-go/parquet-go v0.33.0 (Apache-2.0)
 ================================================================================
 
 --- LICENSE ---
@@ -3075,7 +3075,7 @@ License: http://www.apache.org/licenses/LICENSE-2.0
 
 
 ================================================================================
-github.com/pierrec/lz4/v4 v4.1.21 (BSD-3-Clause)
+github.com/pierrec/lz4/v4 v4.1.33 (BSD-3-Clause)
 ================================================================================
 
 --- LICENSE ---
@@ -4726,7 +4726,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-golang.org/x/net v0.62.0 (BSD-3-Clause)
+golang.org/x/net v0.63.0 (BSD-3-Clause)
 ================================================================================
 
 --- LICENSE ---
