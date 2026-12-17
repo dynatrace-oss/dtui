@@ -36,5 +36,5 @@
   namespace: dynatrace
   node: ip-10-0-1-17
  … (enter opens the full record)
- enter details  d record  l logs  s traces  m metrics  p problems  v events  / filter  f facets  J/…
+ I investigate  enter details  d record  l logs  s traces  m metrics  p problems  v events  / filte…
  ≡ dtctl query 'smartscapeNodes "CONTAINER" | fieldsRemove references | sort name asc | limit 500'

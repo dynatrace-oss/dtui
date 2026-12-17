@@ -46,5 +46,5 @@
 
 
 
- enter span attributes  l trace logs  x topology  y yank trace id  o open  : views  t timeframe  S segments  r refresh  esc back  ? help  q quit
+ I investigate  enter span attributes  l trace logs  x topology  y yank trace id  o open  : views  t timeframe  S segments  r refresh  esc back  ? help  q quit
  ≡ dtctl query 'fetch spans, from:toTimestamp("2026-07-15T11:44:39.500Z"), to:toTimestamp("2026-07-15T12:14:39.500Z") | filter trace.id == toUid("0000000000000…

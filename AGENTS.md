@@ -68,6 +68,8 @@ belongs in a shared file; a third copy is a bug.
 | Cursor and viewport for a list | `internal/tui/scroller.go` |
 | Modal overlays | `internal/tui/overlay.go` |
 | Deep links into the web UI | `internal/tui/links.go` |
+| Dispatch a URL through the host opener | `app.launchURL` (`internal/tui/openpicker.go`) |
+| Preview and hand off bounded investigation context | `investigationProvider` and `openInvestigation` (`internal/tui/investigate.go`); catalog packets in `internal/tui/investigate_sources.go` |
 | Server-side search and facets | `internal/tui/catalog/facets.go` |
 | Facet field safe to paste into DQL | `catalog.SafeFacetField` (`internal/tui/catalog/facets.go`); workspace keeps `unsafeFacetIdent` because it cannot import catalog |
 | Key facts and preview panes | `internal/tui/catalog/detail.go`, `internal/tui/catalog/preview.go` |

@@ -44,14 +44,17 @@ func (a *app) openSelection() tea.Cmd {
 // Options.OpenURL (a JS window.open) because a browser tab can't shell out;
 // the native binary leaves it nil and launches the system browser.
 func (a *app) openLink(o linkOption) tea.Cmd {
-	open := openBrowser
-	if a.opts.OpenURL != nil {
-		open = a.opts.OpenURL
-	}
-	if err := open(o.URL); err != nil {
+	if err := a.launchURL(o.URL); err != nil {
 		return statusErr("browser: " + err.Error())
 	}
 	return status("opened " + o.Label)
+}
+
+func (a *app) launchURL(u string) error {
+	if a.opts.OpenURL != nil {
+		return a.opts.OpenURL(u)
+	}
+	return openBrowser(u)
 }
 
 func (p *openPicker) Hints() []keyHint {

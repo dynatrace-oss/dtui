@@ -36,5 +36,5 @@
 
 
 
- enter inspect  s trace  p problems  a patterns  / filter  f facets  J/K sort  w raw reader  T head/tail  + more  : vie…
+ I investigate  enter inspect  s trace  p problems  a patterns  / filter  f facets  J/K sort  w raw reader  T head/tail…
  ≡ dtctl query 'fetch logs, from:now() - 2h | fieldsAdd dt.system.bucket | sort timestamp desc | limit 300'

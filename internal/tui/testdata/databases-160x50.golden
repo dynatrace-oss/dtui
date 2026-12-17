@@ -46,5 +46,5 @@
 
 
 
- enter details  d record  m metrics  p problems  v events  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  enter details  d record  m metrics  p problems  v events  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q …
  ≡ dtctl query 'smartscapeNodes "DB_INSTANCE_POSTGRES" | fieldsRemove references | sort name asc | limit 200'

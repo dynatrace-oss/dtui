@@ -36,5 +36,5 @@
   last seen: 11:38:00
 
 
- enter details  d record  m metrics  p problems  v events  u sessions  e userevents  / filter  f fa…
+ I investigate  enter details  d record  m metrics  p problems  v events  u sessions  e userevents …
  ≡ dtctl query 'smartscapeNodes "FRONTEND" | fieldsRemove references | sort name asc | limit 100'

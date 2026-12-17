@@ -46,5 +46,5 @@
                                                                                                                 │
                                                                                                                 │
                                                                                                                 │
- enter walk  d details  / filter  . pin  o open  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  enter walk  d details  / filter  . pin  o open  : views  t timeframe  S segments  r refresh  ? help  q quit
  ≡ dtctl query 'smartscapeNodes "HOST" | fieldsAdd display = coalesce(if(name != "", name), `tags:aws`[`Name`], aws.arn) | fields id, name, display, type | sor…

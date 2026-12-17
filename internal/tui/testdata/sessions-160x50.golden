@@ -46,5 +46,5 @@
 
 
 
- tab lens  enter session timeline  m metrics  p problems  e userevents  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q qu…
+ I investigate  tab lens  enter session timeline  m metrics  p problems  e userevents  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refres…
  ≡ dtctl query 'fetch user.sessions, from:now() - 24h | fieldsAdd dt.system.bucket | sort start_time desc | limit 300'

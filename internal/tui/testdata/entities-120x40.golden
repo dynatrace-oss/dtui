@@ -36,5 +36,5 @@
 
 
 
- enter resources  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  enter resources  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q q…
  ≡ dtctl query 'smartscapeNodes "*" | summarize count = count(), by:{type} | sort count desc | limit 200'

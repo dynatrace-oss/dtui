@@ -36,5 +36,5 @@
 
 
 
- tab lens  enter inspect  s trace  p problems  u session  / filter  f facets  J/K sort  : views  t timeframe  S segment…
+ I investigate  tab lens  enter inspect  s trace  p problems  u session  / filter  f facets  J/K sort  : views  t timef…
  ≡ dtctl query 'fetch user.events, from:now() - 2h | fieldsAdd dt.system.bucket | sort start_time desc | limit 300'

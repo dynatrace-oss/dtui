@@ -36,5 +36,5 @@
 
 
 
- tab lens  enter inspect  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  tab lens  enter inspect  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? h…
  ≡ dtctl query 'fetch dt.synthetic.events, from:now() - 2h | fieldsAdd dt.system.bucket | sort timestamp desc | limit 3…

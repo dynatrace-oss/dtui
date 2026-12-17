@@ -46,5 +46,5 @@
 
 
 
- enter inspect  s trace  p problems  a patterns  / filter  f facets  J/K sort  w raw reader  T head/tail  + more  : views  t timeframe  S segments  r refresh  …
+ I investigate  enter inspect  s trace  p problems  a patterns  / filter  f facets  J/K sort  w raw reader  T head/tail  + more  : views  t timeframe  S segmen…
  ≡ dtctl query 'fetch logs, from:now() - 2h | fieldsAdd dt.system.bucket | sort timestamp desc | limit 300'

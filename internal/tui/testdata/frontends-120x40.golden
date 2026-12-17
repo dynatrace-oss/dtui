@@ -36,5 +36,5 @@
 
 
 
- enter details  d record  m metrics  p problems  v events  u sessions  e userevents  / filter  f facets  J/K sort  : vi…
+ I investigate  enter details  d record  m metrics  p problems  v events  u sessions  e userevents  / filter  f facets …
  ≡ dtctl query 'smartscapeNodes "FRONTEND" | fieldsRemove references | sort name asc | limit 100'

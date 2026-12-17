@@ -292,7 +292,63 @@ pod → workload → namespace → the sibling workload that's actually broken.
 | `r` / `R` | refresh now / cycle auto-refresh (off/10s/30s/60s) |
 | `ctrl-q` | **reveal query** — open the current view's generated DQL in the query escape hatch |
 | `c` | copy the equivalent dtctl command for the current view |
+| `I` / `:investigate` | native terminal only: preview a handoff on supported views; use `alt+i` while typing a DQL draft. Select a target in the preview, press `enter` to confirm, `y` to select Copy, or `esc` to cancel |
 | `?` | help overlay (all bindings, per-view) |
+
+**External investigation (native terminal only).** The preview contains bounded identifiers and
+summary fields, the tenant host and dtctl context, and, where applicable, the
+time window, segment IDs, and scoped DQL. It does not attach full records or
+log bodies. Generated table DQL is omitted if search, facet, or
+pattern literals could disclose record values. The DQL editor and results
+start with metadata only. Press `d` in the preview to explicitly include
+the verbatim query (including literals and comments), or press it again to
+exclude the query. Verbatim text is not redacted and may contain credentials
+or log bodies. Remove secrets and pasted telemetry in the editor before
+sharing. Scroll to review the whole prompt before copying or opening. The
+target bar offers [Claude Code](https://code.claude.com/docs/en/deep-links),
+[Claude Desktop](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link),
+[Codex Desktop](https://learn.chatgpt.com/docs/reference/commands.md#chats), or
+[Cursor](https://cursor.com/docs/reference/deeplinks), and Copy. Use the
+arrow keys (left/right), Tab/Shift+Tab, or `1`–`5` to change the highlight
+and update the full prompt, wrapped for display. Press `enter` to open or copy.
+When opening the preview with `:investigate`, choose a target first; repeated
+`enter` presses alone do not share the prompt.
+The installed app's native URL handler prefills a draft without submitting it.
+The preview shows the local launch folder that would be passed to Claude Code,
+Claude Desktop, or Codex Desktop. Press `f` for a prompt-only link. Unavailable
+or unsafe folders are omitted; Cursor has no folder parameter, and copying
+never includes the launch folder. A target that cannot fit the full prompt is
+disabled. Press `y` to select Copy and review the copy-tagged prompt, then
+`enter` to copy. If the terminal fits the prompt but not the target bar, the
+preview shows the copy-tagged prompt and `y` copies it directly.
+Set the personal environment variable `DTUI_INVESTIGATE_TARGET` to
+`claude-code`, `claude-desktop`, `codex`, or `cursor` to preselect the target.
+Unknown values use Claude Code. The setting does not open a target automatically.
+Outside the preview, `o` still opens the Dynatrace UI. The handoff does not start a query or configure an agent;
+use a read-only dtctl context for follow-up queries.
+
+Prompts ask the recipient to keep `--client-context dtui-investigate:<target>`
+on dtctl queries, where `<target>` is the chosen target ID or `copy` for a
+copied prompt. dtctl adds this context to its existing `dt-client-context`
+header, alongside the agent name if it detects one. dtui's own queries use
+the context `dtui`. The handoff itself sends no telemetry; the tag counts
+only follow-up queries that retain the flag. It is self-reported, not a count
+of openings, copies, or users.
+
+| Surface | Handoff and rationale |
+|---|---|
+| Davis Problems, including detail and evidence tabs | Start from the incident IDs, incident window, and affected entities instead of an individual evidence record. |
+| Traces and waterfall | Start from the trace and span IDs, service and status, and trace time window. Raw endpoint and span names are excluded. |
+| Logs (including raw reader and agent logs), log patterns, events, and business events | Share correlation fields and time scope. Source entities are identified by ID and type, not the display label, which can be a path or URL. Pattern rows share the match count, not example lines or pattern text. |
+| DQL editor and results | Share metadata by default. Opt in to including the draft or last submitted DQL, respectively. No result records or global timeframe are attached. Unsubmitted drafts do not carry segment IDs. |
+| Service, host, process, Kubernetes, cloud, frontend, database, GenAI, and generic entity views | Entity identity anchors follow-up; entity pages can include the active tab's selection and scope. |
+| Smartscape browser, walk, and relations | Share the selected node and starting node where applicable. The `:nav` overview itself does not offer a handoff. |
+| `:aws`, `:azure`, and `:entities` type censuses | Share the selected type as the starting point. |
+| RUM sessions, event rows, and timeline | Share session/trace identifiers and limited timing or type metadata, not user identifiers, page URLs, or event payloads. |
+| SLOs, metrics, and synthetic monitors/executions | Share SLO status and window, metric key and chart scope, or monitor/execution identifiers instead of configurations or full series. |
+| Vulnerabilities and vulnerability detail | Share IDs, title, and severity/status for defensive triage; no descriptions, entry-point records, or attack payloads. |
+| Data Explorer | Share the table, bucket, or lookup-file identity and, for sampler views, the dataset scope. Never attach sampled rows. |
+| Home panels, fleet/module rosters, attacks, detectors, dashboards, Live Debugger, dictionary, standalone raw record inspectors, and control overlays | No handoff from these surfaces: navigate to the underlying signal/entity view, or use the DQL editor to control what is shared. These surfaces lack a curated packet or may hold arbitrary configuration, payloads, or runtime values. |
 
 **Breadcrumbs** render in the header:
 `problems ▸ P-2407 ▸ logs (checkout-svc, 14:02–14:31)` — every element of the

@@ -36,5 +36,5 @@
 
 
 
- tab lens  enter executions  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  tab lens  enter executions  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  …
  ≡ dtctl query 'fetch dt.entity.synthetic_test | fieldsAdd lifetime, tags | fieldsAdd monitor.type = "browser" | append…

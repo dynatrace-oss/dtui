@@ -46,5 +46,5 @@
  aws.resource.id                   i-0123456789abcdef0
 
 
- 1-9/tab tabs  j/k fields  enter chart cpu usage  f facet list by field  y yank value  / search  : views  t timeframe  S segments  r refresh  esc back  ? help …
+ I investigate  1-9/tab tabs  j/k fields  enter chart cpu usage  f facet list by field  y yank value  / search  : views  t timeframe  S segments  r refresh  es…
  ≡ dtctl query 'smartscapeNodes "HOST" | filter id == toSmartscapeId("HOST-0000000000000B01") | fieldsAdd references | limit 1'

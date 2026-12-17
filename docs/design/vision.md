@@ -29,20 +29,22 @@ switching to a browser.
 Deliberately not served: reporting, management summaries, wallboard/NOC
 displays, unattended monitoring.
 
-## The boundary: three verbs, three tools
+## The boundary: navigate, analyze, mutate
 
 ([ADR-0012](../adr/0012-navigate-analyze-mutate.md))
 
 | Verb | Tool | Meaning |
 |---|---|---|
 | **Navigate & explore** | dtui | see what exists and what is happening: entities, topology, signals, and read-only assets — settings included, because *reading* config is exploring the tenant |
-| **Analyze** | web UI / notebooks | open-ended correlation, hypothesis testing, dashboard building, visual depth |
+| **Analyze** | web UI / notebooks or an external agent | open-ended correlation, hypothesis testing, dashboard building, visual depth |
 | **Mutate & automate** | dtctl | create / edit / delete / execute, scripting, agents |
 
 dtui's job ends when you know **which entity** and **which timeframe**
-matter. Every screen has two exits: `o` deep-links into the web UI (depth),
-`c` echoes the equivalent dtctl command (mutation, automation). A view that
-can't do both is incomplete.
+matter. The standard exits are `o` for the web UI and `c` for the equivalent
+dtctl command. Supported views in the native terminal also offer
+`I` / `:investigate` to review and copy a bounded prompt for an external
+agent. The preview's target bar lets the user select and confirm a local
+agent to prefill the prompt; dtui does not submit it, grant credentials, or run agents.
 
 ## Principles
 

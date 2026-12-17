@@ -4,6 +4,17 @@ Known shortcuts, gaps and duplication, so they are fixed on purpose rather
 than rediscovered. Add an entry when you leave one behind; delete it in the
 PR that fixes it. One entry: what, where, why it matters, the fix.
 
+## Investigation launcher cannot confirm the desktop handoff
+
+`internal/tui/investigate.go` can report an immediate launcher error and keep
+the copy fallback, but `openBrowser` in `internal/tui/links.go` only starts the
+OS opener. A missing URL handler can fail later after the preview closes.
+Fix: surface asynchronous opener failures and keep the prompt available to copy.
+
+Claude Desktop, Codex Desktop, and Cursor URLs are covered by model tests,
+but not verified against installed desktop handlers. Verify cold and warm
+launch, unsent draft behavior, and folder selection where supported.
+
 ## Near-duplicate code below the lint threshold
 
 CI runs `dupl` at 150 tokens. At 100 tokens it still finds two pairs:

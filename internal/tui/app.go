@@ -34,6 +34,10 @@ type Options struct {
 	// view, argument and launch flags, built like a deep link. Context is
 	// ignored here: the caller already chose the context.
 	Launch NavigateMsg
+	// LaunchDir is the native process's initial working directory, if known.
+	LaunchDir string
+	// InvestigationTarget is the preferred target ID in the handoff picker.
+	InvestigationTarget string
 	// Listen, when set, starts serving remote requests (dtui --listen)
 	// before the program runs; stop is called on exit. The transport lives
 	// in the main package so this package opens no listener.
@@ -611,6 +615,9 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 	}
 
 	top := a.top()
+	if query, ok := top.(*queryView); nativeInvestigation && ok && query.editing && key == "alt+i" {
+		return a.openInvestigation(false)
+	}
 	if !top.InputActive() {
 		// Digit hotkeys jump to bookmarked views. Entering a page rescopes
 		// the keyboard to it: a view showing a numbered strip (the tab bar
@@ -694,6 +701,10 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		case "o":
 			return a.openSelection()
+		case "I":
+			if nativeInvestigation {
+				return a.openInvestigation(false)
+			}
 		case "r":
 			return top.Refresh()
 		case "R":
@@ -1267,6 +1278,9 @@ func (a *app) renderFooter() string {
 	default:
 		hints = append(a.top().Hints(),
 			keyHint{":", "views"}, keyHint{"t", "timeframe"}, keyHint{"S", "segments"}, keyHint{"r", "refresh"})
+		if nativeInvestigation && investigationSource(a.top()) != nil {
+			hints = append([]keyHint{{"I", "investigate"}}, hints...)
+		}
 		// "esc back" at the stack root would advertise a no-op.
 		if len(a.stack) > 1 {
 			hints = append(hints, keyHint{"esc", "back"})

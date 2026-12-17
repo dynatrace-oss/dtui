@@ -46,5 +46,5 @@
 
 
 
- 1-9/tab tabs  enter inspect  l logs  m metrics  p problems  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  esc back  ? help  q quit
+ I investigate  1-9/tab tabs  enter inspect  l logs  m metrics  p problems  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  esc back…
  ≡ dtctl query 'fetch dt.davis.events, from:toTimestamp("2026-07-15T10:37:00.000Z") | filter in(event.id, {"-4711000000000000002_1752579720000", "-471100000000…

@@ -120,6 +120,7 @@ as W would. See dtui send --help.`,
 	ValidArgsFunction: viewCompletion,
 	SilenceUsage:      true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		launchDir, _ := os.Getwd()
 		// The user's project .dtui.yaml supplies workspace defaults; a broken
 		// one must never brick dtui — errors degrade to a startup warning.
 		ws, wsWarnings := loadWorkspace()
@@ -189,6 +190,7 @@ as W would. See dtui send --help.`,
 			SwitchContext:    switchContext,
 			Contexts:         contextNames(cfg),
 			Launch:           page,
+			LaunchDir:        launchDir,
 			HistoryPath:      historyPath(),
 			QueryHistoryPath: queryHistoryPath(),
 			Presets:          mergedNamedPresets(ws, personal),
@@ -199,6 +201,7 @@ as W would. See dtui send --help.`,
 		if listen {
 			opts.Listen = listenRemote(remoteSession)
 		}
+		opts.InvestigationTarget = os.Getenv("DTUI_INVESTIGATE_TARGET")
 		if ws != nil {
 			opts.WorkspaceSegments = workspaceSegments(ws)
 			opts.WorkspacePrimaryTags = ws.PrimaryTags

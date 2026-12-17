@@ -36,5 +36,5 @@
 
 
 
- enter chart  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  enter chart  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
  ≡ dtctl query 'metrics from:now() - 2h | summarize series = count(), types = collectDistinct(dt.smartscape_source.type…

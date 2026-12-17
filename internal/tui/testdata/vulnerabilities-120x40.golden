@@ -36,5 +36,5 @@
 
 
 
- tab lens  enter inspect  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  tab lens  enter inspect  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? h…
  ≡ dtctl query 'fetch security.events, from:now() - 24h | filter event.type == "VULNERABILITY_STATE_REPORT_EVENT" and e…

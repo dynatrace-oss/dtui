@@ -119,6 +119,8 @@ func (p *cmdPalette) HandleKey(msg tea.KeyMsg) tea.Cmd {
 			return a.switchContext(arg)
 		case "preset":
 			return a.applyNamedPreset(arg)
+		case "investigate":
+			return a.openInvestigation(true)
 		}
 		// Honor the highlighted match (WYSIWYG): the picker shows what enter
 		// opens. An exact name/alias Lookup is only the fallback for a token
@@ -164,6 +166,8 @@ func (a *app) openSpec(spec *catalog.Spec, arg string) tea.Cmd {
 		return a.switchContext(arg)
 	case "preset":
 		return a.applyNamedPreset(arg)
+	case "investigate":
+		return a.openInvestigation(true)
 	}
 	return a.jumpTo(spec.Name, arg)
 }
@@ -187,6 +191,9 @@ func (p *cmdPalette) updateMatches() {
 		first = fields[0]
 	}
 	candidates := append(append([]*catalog.Spec{}, bespokeSpecs...), catalog.All()...)
+	if nativeInvestigation {
+		candidates = append(candidates, &catalog.Spec{Name: "investigate", Desc: "Preview an AI handoff for the current investigation"})
+	}
 	p.matches = catalog.MatchSpecs(candidates, first)
 	p.sel = 0
 }

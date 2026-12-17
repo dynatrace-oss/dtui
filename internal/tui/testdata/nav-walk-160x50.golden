@@ -46,5 +46,5 @@
                                                                                                                 │
                                                                                                                 │
                                                                                                                 │
- enter walk to  ← back  d details  z fold  i direction  M mesh  / filter  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  enter walk to  ← back  d details  z fold  i direction  M mesh  / filter  : views  t timeframe  S segments  r refresh  ? help  q quit
  ≡ dtctl query 'smartscapeEdges "*" | filter source_id == toSmartscapeId("HOST-0000000000000B01") or target_id == toSmartscapeId("HOST-0000000000000B01") | fie…

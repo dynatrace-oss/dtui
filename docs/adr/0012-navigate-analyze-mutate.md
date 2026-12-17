@@ -1,4 +1,4 @@
-# ADR-0012: Navigate in dtui, analyze in the web UI, mutate via dtctl
+# ADR-0012: Navigate in dtui, analyze outside it, mutate via dtctl
 
 **Status:** Accepted · **Date:** 2026-07-14
 
@@ -15,18 +15,28 @@ of this size gets out of hand.
 
 ## Decision
 
-Three verbs, three tools. **dtui owns navigate and explore**: seeing what
+Separate navigation, analysis, and mutation. **dtui owns navigate and explore**: seeing what
 exists (entities, topology, assets) and what is happening (signals,
 problems). Management assets — settings included — stay in scope as
 **read-only browsing** (list, describe, open): *reading* config is
-exploring the tenant; authoring it is not. **The web UI owns analyze**:
-open-ended correlation, hypothesis testing, dashboards and notebooks,
-visual depth. **dtctl owns mutate and automate.**
+exploring the tenant; authoring it is not. **Analysis takes place outside dtui**,
+in the web UI (correlation, hypothesis testing, dashboards, notebooks) or
+with an external agent. **dtctl owns mutate and automate.**
 
 dtui is the navigation layer between the CLI and the web, and its job ends
-when the user knows *which entity* and *which timeframe* matter. Every
-screen must know its two exits: `o` deep-links into the web UI (depth),
-`c` echoes the equivalent dtctl command (mutation, automation).
+when the user knows *which entity* and *which timeframe* matter. The standard
+exits are `o` for the web UI (depth) and `c` for the equivalent
+dtctl command (mutation, automation).
+Supported views in the native terminal also offer `I` / `:investigate`:
+a bounded, user-reviewed prompt to copy to an external agent. Inside that
+preview, the user can select and confirm a local, allowlisted desktop URL
+handler to prefill the prompt. dtui does not submit the prompt, run agents, grant credentials,
+or perform the analysis. Copying or opening the handoff sends no telemetry.
+Prompts ask recipients to retain `--client-context dtui-investigate:<target>`
+(`copy` for clipboard handoffs) on dtctl follow-up queries. That context is
+self-reported in dtctl's existing `dt-client-context` header; it measures
+tagged follow-up queries, not handoffs or users. dtui's own queries use the
+`dtui` context.
 
 ## Consequences
 

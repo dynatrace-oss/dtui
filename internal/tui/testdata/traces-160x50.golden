@@ -46,5 +46,5 @@
 
 
 
- tab lens  enter waterfall  l trace-logs  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
+ I investigate  tab lens  enter waterfall  l trace-logs  / filter  f facets  J/K sort  : views  t timeframe  S segments  r refresh  ? help  q quit
  ≡ dtctl query 'fetch spans, from:now() - 2h | fieldsAdd dt.system.bucket | filter isNull(span.parent_id) | sort start_time desc | limit 200'

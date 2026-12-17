@@ -1413,6 +1413,14 @@ repo — the pattern is what generalizes.
   `snapshotEntity` and the trace drill read them tolerantly
   (`catalog/livedebugger.go`) — confirm on a tenant before relying on them.
 
+### 1.25 Query execution records mask query text
+
+In a Grail-enabled test tenant, `dt.system.query_executions` masked DQL
+comment text and string literals with `*`. A marker in either is therefore
+not a reliable way to attribute query usage. Investigation prompts suggest
+dtctl's `--client-context` flag instead, which tags the request header
+without changing the DQL.
+
 ---
 
 ## 2. TUI extension model — how to add a view

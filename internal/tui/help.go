@@ -68,6 +68,8 @@ func (h *helpOverlay) View(width, height int) string {
 			{"alt+s", "segments on/off — suspend the applied set for the unfiltered picture, restore it with bindings intact"},
 			{"ctrl+q", "reveal query — this view's DQL in the editor"},
 			{"o", "open in the Dynatrace UI — a picker appears when several targets apply"},
+			{"I / :investigate", "preview an investigation (alt+i in the DQL editor); ←/→, Tab/Shift+Tab or 1–5 selects, y selects Copy, enter confirms, f toggles the folder"},
+			{"d (handoff)", "toggle unredacted DQL in the investigation preview (metadata only by default)"},
 			{"y / c", "yank id / copy CLI command"},
 		}},
 		{"Global", []keyHint{
@@ -81,6 +83,9 @@ func (h *helpOverlay) View(width, height int) string {
 	for _, s := range sections {
 		b.WriteString("\n" + theme.Section(s.title) + "\n")
 		for _, h := range s.keys {
+			if !nativeInvestigation && (h.Key == "I / :investigate" || h.Key == "d (handoff)") {
+				continue
+			}
 			b.WriteString(fmt.Sprintf("  %s %s\n",
 				theme.KeyHint.Render(fmt.Sprintf("%-12s", h.Key)), h.Desc))
 		}
