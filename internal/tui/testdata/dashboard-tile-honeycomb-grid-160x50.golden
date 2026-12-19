@@ -1,0 +1,7 @@
+╭───────────────────────────────────────────────────╮
+│ Honeycomb [honeycomb S 6]                         │
+│  ⬢checkout · synthet… 10  ⬢payments · staging 20  │
+│  ⬢catalog · synthetic 30  ⬢search · staging 40    │
+│  ⬢gateway · synthetic 50  ⬢worker · staging 60    │
+│  10 → 60                                          │
+╰───────────────────────────────────────────────────╯

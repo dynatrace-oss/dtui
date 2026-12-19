@@ -41,6 +41,45 @@ func testApp(t *testing.T, initial string) *app {
 	return a
 }
 
+type suspenderTestView struct {
+	viewModel
+	suspendCount int
+}
+
+func (v *suspenderTestView) Suspend() {
+	v.suspendCount++
+}
+
+func TestAppSuspendsViewsRemovedByReplacementAndTruncation(t *testing.T) {
+	t.Run("replacement", func(t *testing.T) {
+		a := testApp(t, "hosts")
+		first := &suspenderTestView{viewModel: newHomeView(a.ds, a.tf)}
+		second := &suspenderTestView{viewModel: newHomeView(a.ds, a.tf)}
+		a.stack = []viewModel{first, second}
+
+		a.navigate(newHomeView(a.ds, a.tf), true)
+
+		if first.suspendCount != 1 || second.suspendCount != 1 {
+			t.Fatalf("replacement suspend counts = (%d, %d), want (1, 1)", first.suspendCount, second.suspendCount)
+		}
+	})
+
+	t.Run("truncation", func(t *testing.T) {
+		a := testApp(t, "problems")
+		seedRows(t, a, []map[string]any{{"facet_test": "value"}})
+		target := a.top().(*tableView)
+		first := &suspenderTestView{viewModel: newHomeView(a.ds, a.tf)}
+		second := &suspenderTestView{viewModel: newHomeView(a.ds, a.tf)}
+		a.stack = []viewModel{target, first, second}
+
+		a.applyFacetBelow(applyFacetMsg{field: "facet_test", value: "value"})
+
+		if first.suspendCount != 1 || second.suspendCount != 1 {
+			t.Fatalf("truncation suspend counts = (%d, %d), want (1, 1)", first.suspendCount, second.suspendCount)
+		}
+	})
+}
+
 // disablePreview turns one app's peek pane off: navigator tests stay
 // synchronous (no debounce ticks) and table tests measure the bare table.
 func disablePreview(a *app) {

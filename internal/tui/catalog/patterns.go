@@ -64,7 +64,7 @@ var patternsSpec = &Spec{
 		if err != nil {
 			return ""
 		}
-		return fmt.Sprintf("dtctl exec analyzer %s --input %s", LogPatternAnalyzer, shellSingleQuote(string(input)))
+		return fmt.Sprintf("dtctl exec analyzer %s --input %s", LogPatternAnalyzer, ShellSingleQuote(string(input)))
 	},
 	Columns: []Column{
 		{Title: "MATCHES", Width: 8, Right: true, Field: "numberOfMatches"},
@@ -80,9 +80,9 @@ var patternsSpec = &Spec{
 	Drills:      map[string]string{},
 }
 
-// shellSingleQuote wraps s in single quotes for a POSIX shell, closing and
+// ShellSingleQuote wraps s in single quotes for a POSIX shell, closing and
 // reopening the quotes around any embedded single quote.
-func shellSingleQuote(s string) string {
+func ShellSingleQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 

@@ -57,8 +57,9 @@ make mutation-diff  # only lines changed since origin/main (what CI runs on PRs)
 make mutation       # the whole module (slow; CI runs it weekly)
 ```
 
-Both CI runs split mutants into eight shards of roughly equal count and merge
-the shard reports (`make mutation-merge`). The PR check shards lines changed
+CI splits mutants into shards of roughly equal count (twelve for the PR
+check, eight for the weekly run) and merges the shard reports
+(`make mutation-merge`). The PR check shards lines changed
 since the base branch (`make mutation-diff-shard`); the weekly run shards the
 whole module (`make mutation-shard`).
 

@@ -15,6 +15,8 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/iam"
 	"github.com/Dynatrace/dtctl/pkg/resources/segment"
 	"github.com/Dynatrace/dtctl/pkg/resources/slo"
+	sdkdocument "github.com/Dynatrace/dtctl/sdk/api/document"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 	"github.com/Dynatrace/dtctl/sdk/session"
 	"github.com/dynatrace-oss/dtui/internal/tui"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
@@ -29,6 +31,7 @@ func tuiSources(c *session.Client) map[string]tui.Source {
 		"anomaly-detectors": detectorSource(anomalydetector.NewHandler(c)),
 		"log-patterns":      logPatternSource(analyzer.NewHandler(c)),
 		"dashboards":        dashboardSource(document.NewHandler(c), c.CurrentUserID),
+		"dashboard-doc":     dashboardDocSource(sdkdocument.NewHandler(httpclient.Wrap(c.HTTP()))),
 		"resolve-users":     userSource(iam.NewHandler(c)),
 	}
 }
@@ -62,6 +65,38 @@ type segmentAPI interface {
 // dashboardAPI is the slice of *document.Handler dashboardSource uses.
 type dashboardAPI interface {
 	List(filters document.DocumentFilters) (*document.DocumentList, error)
+}
+
+// dashboardDocAPI is the slice of *document.Handler dashboardDocSource uses.
+type dashboardDocAPI interface {
+	Get(ctx context.Context, id string) (*sdkdocument.Document, error)
+}
+
+// dashboardDocSource fetches one dashboard document (metadata + JSON content)
+// by ID passed in the arg slot. Read-only: only Get is called.
+func dashboardDocSource(h dashboardDocAPI) tui.Source {
+	return func(ctx context.Context, _ catalog.Scope, id string) ([]map[string]any, error) {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return nil, fmt.Errorf("dashboard id is required")
+		}
+		doc, err := h.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		rec := map[string]any{
+			"id":          doc.ID,
+			"name":        doc.Name,
+			"type":        doc.Type,
+			"owner":       doc.Owner,
+			"description": doc.Description,
+			"content":     string(doc.Content),
+		}
+		if doc.Version > 0 {
+			rec["version"] = strconv.Itoa(doc.Version)
+		}
+		return []map[string]any{rec}, nil
+	}
 }
 
 // dashboardSource lists dashboard documents (document API, type=="dashboard"),

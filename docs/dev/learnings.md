@@ -1413,6 +1413,45 @@ repo — the pattern is what generalizes.
   `snapshotEntity` and the trace drill read them tolerantly
   (`catalog/livedebugger.go`) — confirm on a tenant before relying on them.
 
+### 1.25 Dashboard documents — generated queries and result shapes
+
+**Observed through the dashboard-document API on a Grail-enabled tenant.**
+
+- Current tile timeframes are wrapped as `tileTimeframe` plus
+  `tileTimeframeEnabled`; a wrapped override applies only when enabled. Legacy
+  flat `from`/`to` values are enabled by their presence. Relative windows use
+  `now`/`now()` with signed `s/m/h/d/w/M/y` offsets; `@h`, `@d`, `@w`
+  (Monday), `@M`, and `@y` snaps truncate in UTC.
+- Dashboard DQL variables include `$dt_timeframe_from` and
+  `$dt_timeframe_to`. A wildcard default selects all listed options. A code
+  variable is JavaScript-backed and must not be evaluated by the read-only
+  viewer; its default is the only safe value.
+- Tile segments override dashboard-default segments, while dtui's global
+  segments remain in scope. A tile with `baseQueryKey` composes its
+  continuation query with the matching `content.baseQueries[]` entry; explore
+  tiles execute their generated `query`, not `queryConfig`.
+- Continuation tile queries may begin with `//` comment lines before the
+  leading `|`; base-query composition preserves those comments.
+- Grail serializes `long` values as JSON strings, durations as nanosecond
+  strings, and `range()` buckets as `{start,end}` objects. Timeseries results
+  carry numeric arrays that may contain null gaps. `scalar:true` is not a
+  valid timeseries parameter.
+- Web-only table settings can have shapes that differ from terminal
+  assumptions: `lineWrapIds` is an array of column-path arrays, and
+  `columnWidths` maps JSON-encoded column paths to fractional pixel widths.
+  `decodeLenientInto` in `internal/tui/catalog/dashboard_decode.go` keeps nested
+  settings fail-soft for this reason.
+
+**Relied on by:** `internal/tui/dashboard.go`,
+`internal/tui/dashboard_load.go`, `internal/tui/dashboard_render.go`,
+`internal/tui/dashboard_viz.go`, `internal/tui/dashboard_viz_single.go`,
+`internal/tui/dashboard_viz_timeseries.go`, `internal/tui/dashboard_viz_table.go`,
+`internal/tui/dashboard_viz_category.go`, `internal/tui/dashboard_viz_grid.go`,
+`internal/tui/dashboard_viz_map.go`, `internal/tui/catalog/dashboard_doc.go`,
+`internal/tui/catalog/dashboard_vars.go`,
+`internal/tui/catalog/dashboard_timeframe.go`, and
+`internal/tui/catalog/dashboard_format.go`.
+
 ---
 
 ## 2. TUI extension model — how to add a view
@@ -1535,6 +1574,22 @@ the user intended.
 
 ## 3b. Visual design (theme package)
 
+- **Glamour rendering has two pathological shapes.** Word wrap is quadratic
+  in whitespace-free token length (for example, base64 data-URI images), and
+  blockquote/list nesting grows exponentially: 64 nested `>` markers take
+  more than 10 seconds. Dashboard Markdown renders off the Update goroutine;
+  a Goldmark preflight rejects tokens over 256 runes and applies a depth cap
+  of 8 with a 32 KiB depth-weighted total-cost budget. Callers show marked
+  plain text when that shared complexity limit is exceeded. Dashboard data-URI
+  image placeholders support complete inline `![alt](destination "title")`
+  forms with angle-bracket or balanced-parenthesis destinations and either
+  quote style for titles; they are escaped and cached by raw tile content
+  before truncation. Preparation bounds both output and source scanning to the
+  render input limit plus 1 KiB; an image whose close is outside that window
+  is clipped and reported rather than scanned farther. Escaped `\![`,
+  reference-style images, and images with parenthesized titles are
+  intentionally unchanged; matching inline syntax inside fenced code blocks
+  is also replaced.
 - **The palette is adaptive with explicit fallbacks.** Every color in
   `internal/tui/theme` is a `lipgloss.CompleteAdaptiveColor`: truecolor hex
   (Catppuccin Mocha/Latte) plus hand-picked ANSI-256 and ANSI-16 fallbacks per

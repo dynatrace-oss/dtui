@@ -1,0 +1,50 @@
+ ▛▞▟ dtui  ·  context:test @ synthetic.example.invalid  ·  ● readonly                                                                                   last 2h
+ dashboards › dashboard: Synthetic gallery ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=timeout  $Limit=10  $Scripted=synthetic-default
+│ Rich table [table S 2]              │ │ Raw JSON [raw S 1]                  │ │ Record list [records S 2]           │ │ Record view [record S 1]             │
+│  LOGLEVEL  TIMESTAMP                │ │  [                                  │ │   record 1/2                        │ │   record 1/1                         │
+│  ERROR     Dec 14 00:00             │ │    {                                │ │  count  1                           │ │  count  3                            │
+│  WARN      Dec 13 23:00             │ │      "nested": {                    │ │  duration  2.3ms                    │ │  duration  2.3ms                     │
+│                                     │ │        "count": "2"                 │ │  name  first                        │ │  enabled  true                       │
+│                                     │ │      },                             │ │  ────────────────────────────────   │ │  name  detail                        │
+│                                     │ │      "service": "checkout"          │ │   record 2/2                        │ │                                      │
+│                                     │ │    }                                │ │  count  2                           │ │                                      │
+│                                     │ │  ]                                  │ │ … +2 more lines (enter to zoom)     │ │                                      │
+╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯
+╭──────────────────────────────────────────────────╮ ╭──────────────────────────────────────────────────╮ ╭────────────────────────────────────────────────────╮
+│ Code placeholder [code]                          │ │ Davis placeholder [davis]                        │ │ Davis Copilot placeholder [davisCopilot]           │
+│ code tile (JavaScript not executed in read-only  │ │ davis tile (analysis is not executed)            │ │ davisCopilot tile (analysis is not executed)       │
+│ TUI)                                             │ │ press 'o' to open this dashboard in the browser  │ │ press 'o' to open this dashboard in the browser    │
+│ press 'o' to open this dashboard in the browser  │ │                                                  │ │                                                    │
+╰──────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────╮ ╭──────────────────────────────────────────────────╮ ╭────────────────────────────────────────────────────╮
+│ Prompt placeholder [prompt]                      │ │ SLO placeholder [slo]                            │ │ Explore generated query [table S 1]                │
+│ prompt tile (analysis is not executed)           │ │ SLO SLO-SYNTHETIC-01                             │ │  SERVICE   ERRORS  REQUESTS                        │
+│ press 'o' to open this dashboard in the browser  │ │ press 'o' to view in Dashboards or ':slos' for   │ │  checkout  1       5                               │
+│                                                  │ │ live SLO status                                  │ │                                                    │
+╰──────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────╮ ╭──────────────────────────────────────────────────╮ ╭────────────────────────────────────────────────────╮
+│ Base query continuation [value S 1]              │ │ Tile timeframe override [value ⏱-2h S 1]         │ │ Tile segment override [value S 1]                  │
+│  123                                             │ │  2                                               │ │  1                                                 │
+│  requests                                        │ │  value                                           │ │  value                                             │
+╰──────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────╮ ╭──────────────────────────────────────────────────╮ ╭────────────────────────────────────────────────────╮
+│ Query error [table S]                            │ │ Empty result [table S 0]                         │ │ Loading result [value S 1]                         │
+│ ✗ synthetic query error                          │ │ ∅ no data in timeframe                           │ │  1                                                 │
+│                                                  │ │                                                  │ │  value                                             │
+╰──────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────╮ ╭──────────────────────────────────────────────────╮ ╭────────────────────────────────────────────────────╮
+│ Unknown visualization [futureVisualization? S]   │ │ Variable modifiers [table S 1]                   │ │ Multi-series line with legend [line S 2]           │
+│  FIELD                                           │ │  COUNT                                           │ │        16┤⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡠⠤⠤⠤⠒⠊ │
+│  fallback                                        │ │  5                                               │ │          │⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⣀⣀⡠⠤⠔⠒⠒⠒⠉⠉⣉⠥⠤⠤⠔⠒⠒⠒⠊ │
+│                                                  │ │                                                  │ │          │⠀⠀⠀⠀⠀⠀⠀⢀⣀⣀⡀⠀⠀⠀⢔⣒⣊⣉⠭⠭⠤⠔⠒⣒⣒⣉⣉⣁⡠⠤⠤⠤⠤⠔⠒⠒⠒⠒⢒⣉ │
+│                                                  │ │                                                  │ │         0┤⣤⣤⣒⣒⣶⣮⣭⣵⣶⣶⣶⣛⣛⣛⣓⣒⠭⠥⠤⠤⠤⠭⠭⠒⠒⠒⠒⠒⠒⠒⠒⠊⠉⠉⠉⠉⠉⠉⠁⠀ │
+│                                                  │ │                                                  │ │           Dec 13 23:00                Dec 14 01:00 │
+│                                                  │ │                                                  │ │  ● checkout · errors  last 8  avg 4.04             │
+│                                                  │ │                                                  │ │  ● checkout · requests  last 16  avg 8.65          │
+│                                                  │ │                                                  │ │  ● payments · errors  last 5  avg 2.04             │
+│                                                  │ │                                                  │ │  ● payments · requests  last 12  avg 5.91          │
+╰──────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
+ j/k tile  enter zoom  v vars  ctrl+q DQL  o browser  pgdn page down  pgup page up  : views  t timeframe  S segments  r refresh  esc back  ? help  q quit
+ ≡ dtctl query 'fetch synthetic.dashboard | filter tile == "line-multi-legend"' --default-timeframe-start '2026-07-08T12:00:00Z' --default-timeframe-end '2026-…

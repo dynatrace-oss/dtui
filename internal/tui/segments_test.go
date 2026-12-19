@@ -119,6 +119,28 @@ func TestExecOptsCarriesSegments(t *testing.T) {
 	}
 }
 
+func TestQueryExecutionOptionsOverrideGlobalSegments(t *testing.T) {
+	d := &dataSource{segments: []exec.FilterSegmentRef{{ID: "segment-global"}}}
+	tileSegments := []exec.FilterSegmentRef{
+		{ID: "segment-global"},
+		{ID: "segment-tile", Variables: []exec.FilterSegmentVariable{{Name: "environment", Values: []string{"staging"}}}},
+	}
+	opts := d.queryExecutionOptions(queryOpts{maxRecords: 250, segments: tileSegments, segmentsSet: true})
+	if opts.MaxResultRecords != 250 || len(opts.Segments) != 2 ||
+		opts.Segments[0].ID != "segment-global" || opts.Segments[1].ID != "segment-tile" {
+		t.Fatalf("query options segments = %+v, want global + tile override", opts)
+	}
+	if got := opts.Segments[1].Variables; len(got) != 1 || got[0].Name != "environment" ||
+		len(got[0].Values) != 1 || got[0].Values[0] != "staging" {
+		t.Errorf("tile segment variables = %+v", got)
+	}
+
+	inherited := d.queryExecutionOptions(queryOpts{maxRecords: 250})
+	if len(inherited.Segments) != 1 || inherited.Segments[0].ID != "segment-global" {
+		t.Errorf("unmodified query options lost global scope: %+v", inherited.Segments)
+	}
+}
+
 func TestExecOptsMetricEnrichment(t *testing.T) {
 	// enrichMetrics requests the metrics metadata field — pkg/exec translates
 	// it to the query API's enrich=metric-metadata parameter.
@@ -158,7 +180,7 @@ func TestSegmentPickerToggleApplyClear(t *testing.T) {
 	if header := a.renderHeader(); !strings.Contains(header, "◐ payments-prod +1") {
 		t.Errorf("header misses segment pill: %q", header)
 	}
-	if echo := a.top().Echo(); !strings.Contains(echo, "-S uid-a") || !strings.Contains(echo, "-S uid-b") {
+	if echo := a.top().Echo(); !strings.Contains(echo, "-S 'uid-a'") || !strings.Contains(echo, "-S 'uid-b'") {
 		t.Errorf("Echo misses -S flags: %q", echo)
 	}
 

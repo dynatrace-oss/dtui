@@ -1,0 +1,17 @@
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=timeout  $Limit=10  $Scr…
+ Markdown   [markdown]
+ Synthetic markdown sample
+────────────────────────────────────────────────────────────────────────────────────────────────────
+   Synthetic dashboard
+
+  A bold note with a safe link https://example.invalid.
+
+  • first item
+  • second item
+
+   field                                       │ value
+  ─────────────────────────────────────────────┼────────────────────────────────────────────
+   source                                      │ synthetic
+
+    read-only sample

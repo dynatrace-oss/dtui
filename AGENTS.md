@@ -74,6 +74,8 @@ belongs in a shared file; a third copy is a bug.
 | Timers (tests zero them) | `internal/tui/tick.go` |
 | Text inputs | `internal/tui/input.go` |
 | API-backed data | a `Source` in `sources.go` |
+| Quote a value for a copied shell command | `catalog.ShellSingleQuote` (`internal/tui/catalog/patterns.go`) |
+| Render Markdown to the terminal | `renderGlamourMarkdown(text, width, style)` (`internal/tui/markdown_render.go`) |
 
 Add a row when you create a shared helper.
 

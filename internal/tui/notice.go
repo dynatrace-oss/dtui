@@ -23,6 +23,8 @@ type queryNotice struct {
 // set (scan limit, result limit, fetch timeout, sampling) mirrors
 // exec.classifyNotification so the TUI and CLI stay in step.
 func noticeFor(ns []exec.QueryNotification) (queryNotice, bool) {
+	var sampling queryNotice
+	hasSampling := false
 	for _, n := range ns {
 		switch strings.ToUpper(n.Severity) {
 		case "WARNING", "WARN", "ERROR":
@@ -40,8 +42,14 @@ func noticeFor(ns []exec.QueryNotification) (queryNotice, bool) {
 			return queryNotice{warn: true,
 				text: "fetch timed out — result may be incomplete; narrow the timeframe (t)"}, true
 		case noticeSampling:
-			return queryNotice{text: "results are sampled (approximate)"}, true
+			if !hasSampling {
+				sampling = queryNotice{text: "results are sampled (approximate)"}
+				hasSampling = true
+			}
 		}
+	}
+	if hasSampling {
+		return sampling, true
 	}
 	return queryNotice{}, false
 }

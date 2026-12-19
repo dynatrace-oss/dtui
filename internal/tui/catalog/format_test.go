@@ -1,9 +1,33 @@
 package catalog
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
+
+func TestFloatValueAcceptsGrailStringsAndNumericValues(t *testing.T) {
+	cases := []struct {
+		value any
+		want  float64
+		ok    bool
+	}{
+		{value: " 5027 ", want: 5027, ok: true},
+		{value: float64(2.5), want: 2.5, ok: true},
+		{value: float32(3.5), want: 3.5, ok: true},
+		{value: int(4), want: 4, ok: true},
+		{value: int64(5), want: 5, ok: true},
+		{value: json.Number("6.5"), want: 6.5, ok: true},
+		{value: "not a number", ok: false},
+		{value: nil, ok: false},
+	}
+	for _, tc := range cases {
+		got, ok := FloatValue(tc.value)
+		if ok != tc.ok || (ok && got != tc.want) {
+			t.Errorf("FloatValue(%v) = %v, %v; want %v, %v", tc.value, got, ok, tc.want, tc.ok)
+		}
+	}
+}
 
 func TestNormalizeUnit(t *testing.T) {
 	cases := []struct{ in, want string }{

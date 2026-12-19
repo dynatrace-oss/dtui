@@ -1,0 +1,8 @@
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=timeout  $Limit=10  $Scr…
+ Honeycomb   [honeycomb S]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ⬢checkout · synthetic 10                        ⬢payments · staging 20
+ ⬢catalog · synthetic 30                         ⬢search · staging 40
+ ⬢gateway · synthetic 50                         ⬢worker · staging 60
+ 10 → 60

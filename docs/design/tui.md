@@ -98,8 +98,10 @@ map freely, and drop into any signal already scoped to where you're standing.
 
 - **Not a query IDE.** The DQL escape hatch is one view, not the center of
   gravity.
-- **Not a dashboard renderer.** Dashboards/notebooks are listed and opened via
-  browser deep links, not rendered as tiles.
+- **Not a presentation-grade dashboard renderer.** Dashboard documents have
+  the narrow read-only, terminal-grade viewer documented by
+  [ADR-0021](../adr/0021-read-only-dashboard-viewer.md); notebooks and
+  full-fidelity dashboard rendering remain in the web UI.
 - **Not an agent surface.** The TUI never activates in agent mode (`--agent`,
   detected AI environments, non-TTY); agents keep the JSON envelope.
 - **Not a replacement CLI.** Every view shows its CLI/DQL equivalent
@@ -118,6 +120,33 @@ map freely, and drop into any signal already scoped to where you're standing.
 The full scope charter — audience, the TUI/web/CLI boundary, query and
 latency budgets, the feature-admission gate, and the standing anti-goal
 list — is [vision.md](vision.md).
+
+### Dashboard documents
+
+`:dashboards` lists saved documents; `enter` opens a read-only terminal view.
+The page is bespoke because a user-authored dashboard document is not a
+curated `Spec` ([ADR-0021](../adr/0021-read-only-dashboard-viewer.md)).
+Navigation stays in the document: `j/k` or `h/l` focuses tiles,
+`pgdn`/`pgup` or `ctrl+d`/`ctrl+u` pages through the grid, `enter` zooms,
+`esc` returns, `v` edits dashboard variables, `ctrl+q` reveals the selected
+tile's DQL, `c` copies its equivalent query command, and `o` opens the dashboard
+in the web UI. Data tiles use the generated DQL with resolved variables,
+effective tile timeframes, and segments. Code variables use only their
+defaults; no dashboard code or analyzer is executed.
+
+| Visualization family | Terminal rendering |
+|---|---|
+| Single value, meter, gauge | Value, units, thresholds, trend/sparkline; bounded bar or gauge |
+| Line, area, bar, band timeseries | Braille lines/area, vertical bars, or min/max band |
+| Categorical bars, pie/donut, top list | Grouped/stacked bars, proportional shares, ranked rows |
+| Honeycomb, histogram, heatmap, scatter, treemap | Labeled cells, bucket bars, shaded grids, Braille points, proportional groups |
+| Choropleth, dot, bubble, connection maps | Ranked table with a map-to-table note |
+| Table, raw, record list/view | Configured table or readable JSON/key-value cards |
+
+Map drawing degrades to tables; unsupported visualizations fall back to a
+table with an explicit badge. Code, Davis, prompt, and SLO tiles remain
+non-executing placeholders. The viewer does not edit or save documents and
+does not reproduce web-UI layout or fidelity.
 
 ---
 
@@ -1015,14 +1044,17 @@ implementation landed on cheaper, less brittle seams.)
   only** (the populated table view, not every overlay, picker, or edge
   state). The point is guarding core functionality against visual breakage —
   not pinning every pixel, which is the churn the original design rejected
-  goldens for.
+  goldens for. The read-only dashboard viewer is a documented exception: its
+  synthetic gallery has main-screen and per-tile regression snapshots,
+  including variable-picker and DQL-reveal states.
 - **Datasource tests**: no HTTP anywhere — the `dataSource.runFn` func seam
   replaces the executor, and API-backed views stub the injected `Source`
   closures. Canned rows are injected via `seedRows`.
 - **Catalog-wide invariants**: `adr_invariants_test.go` walks every `Spec`
   and asserts the vision/ADR rules once: both exits (`c` echoes `dtctl`, `o`
-  has a web target), and the query budget (one primary query per open,
-  metadata not re-paid, backtracking free).
+  has a web target), and the catalog-view query budget (one primary query per
+  open, metadata not re-paid, backtracking free). Dashboard documents follow
+  the explicit, bounded exception in ADR-0021.
 - **Mutation testing**: `make mutation-diff` (CI, changed lines) and
   `make mutation` (weekly) run gremlins to check that tests assert logic,
   not just execute it. See CONTRIBUTING.md.

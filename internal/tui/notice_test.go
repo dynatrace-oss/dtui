@@ -74,6 +74,16 @@ func TestNoticeForSamplingIsNotPartial(t *testing.T) {
 	}
 }
 
+func TestNoticeForPrefersPartialResultOverSampling(t *testing.T) {
+	n, ok := noticeFor([]exec.QueryNotification{
+		{Severity: "WARNING", NotificationType: "SAMPLING_APPLIED"},
+		{Severity: "WARNING", NotificationType: "SCAN_LIMIT_GBYTES"},
+	})
+	if !ok || !n.warn || !strings.Contains(n.text, "scan limit") {
+		t.Fatalf("scan-limit warning should outrank sampling: %+v ok=%v", n, ok)
+	}
+}
+
 func scanLimitNotices() []exec.QueryNotification {
 	return []exec.QueryNotification{{
 		Severity:         "WARNING",

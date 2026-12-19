@@ -78,8 +78,9 @@ Skip any that do not apply. Each finding must point at a line or file.
 
 - A bug fix with a test that fails without the fix?
 - New behaviour covered by model and catalog tests?
-- Golden files changed only where the layout change is intended, and only
-  for main screens? No HTTP, TTY or sleeps; synthetic identifiers only.
+- Golden files changed only where the layout change is intended; keep them
+  only for main screens, plus the documented dashboard-gallery exception in
+  `docs/design/tui.md`. No HTTP, TTY or sleeps; synthetic identifiers only.
 
 **Docs and memory drift**
 

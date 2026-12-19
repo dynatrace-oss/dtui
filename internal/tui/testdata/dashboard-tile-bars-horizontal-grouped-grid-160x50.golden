@@ -1,0 +1,8 @@
+╭───────────────────────────────────────────────────╮
+│ Bars horizontal grouped [bars S 2]                │
+│  checkout · synthet… ███                       12 │
+│  checkout · synthet… █████████████████████████ 90 │
+│  payments · staging… █                         5  │
+│  payments · staging… █████████████████         60 │
+│  ● errors  ● requests                             │
+╰───────────────────────────────────────────────────╯
