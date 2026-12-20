@@ -1,0 +1,5 @@
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=timeout  $Limit=10  $Scr…
+ Query error   [table S]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+✗ synthetic query error

@@ -1,0 +1,6 @@
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=timeout  $Limit=10  $Scr…
+ SLO placeholder   [slo]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+SLO SLO-SYNTHETIC-01
+press 'o' to view in Dashboards or ':slos' for live SLO status

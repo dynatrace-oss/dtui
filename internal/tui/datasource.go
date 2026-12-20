@@ -9,6 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 )
@@ -27,6 +29,10 @@ type dataSource struct {
 	sources map[string]Source
 	// runFn replaces the executor in tests; nil in production.
 	runFn func(dql string) ([]map[string]any, error)
+	// runContextFn is the cancellable query seam used by dashboard tests.
+	runContextFn func(context.Context, string) ([]map[string]any, error)
+	// runOptionsFn exposes the effective execution options to dashboard tests.
+	runOptionsFn func(context.Context, string, exec.DQLExecuteOptions) ([]map[string]any, error)
 
 	// dict caches the semantic dictionary's field definitions for the whole
 	// session (fetched once, on the first inspector). Reads and writes both
@@ -100,14 +106,72 @@ func (d *dataSource) execOpts(maxRecords int64, enrichMetrics bool) exec.DQLExec
 // carrying the active segments — without the -S flags the command would
 // return different rows than the screen shows.
 func (d *dataSource) echoQuery(dql string) string {
+	return d.echoQueryWithSegments(dql, d.segments)
+}
+
+func (d *dataSource) echoQueryWithSegments(dql string, segments []exec.FilterSegmentRef) string {
+	return d.echoQueryWithOpts(dql, queryOpts{segments: segments, segmentsSet: true})
+}
+
+func (d *dataSource) echoQueryWithOpts(dql string, opts queryOpts) string {
 	if dql == "" {
 		return ""
 	}
-	out := fmt.Sprintf("dtctl query '%s'", strings.Join(strings.Fields(strings.ReplaceAll(dql, "\n", " ")), " "))
-	for _, ref := range d.segments {
-		out += " -S " + ref.ID
+	out := "dtctl query " + catalog.ShellSingleQuote(dql)
+	if opts.timeframeStart != "" {
+		out += " --default-timeframe-start " + catalog.ShellSingleQuote(opts.timeframeStart)
+	}
+	if opts.timeframeEnd != "" {
+		out += " --default-timeframe-end " + catalog.ShellSingleQuote(opts.timeframeEnd)
+	}
+	if len(opts.segments) > 0 && !dashboardSegmentsInlineSafe(opts.segments) {
+		segmentsYAML, err := dashboardSegmentsYAML(opts.segments)
+		if err != nil {
+			return ""
+		}
+		return "printf '%s\\n' " + catalog.ShellSingleQuote(segmentsYAML) +
+			" | " + out + " --segments-file -"
+	}
+	for _, ref := range opts.segments {
+		arg := ref.ID
+		if len(ref.Variables) > 0 {
+			bindings := make([]string, 0, len(ref.Variables))
+			for _, variable := range ref.Variables {
+				bindings = append(bindings, variable.Name+"="+strings.Join(variable.Values, ","))
+			}
+			arg += "?" + strings.Join(bindings, "&")
+		}
+		out += " -S " + catalog.ShellSingleQuote(arg)
 	}
 	return out
+}
+
+func dashboardSegmentsYAML(segments []exec.FilterSegmentRef) (string, error) {
+	data, err := yaml.Marshal(segments)
+	return string(data), err
+}
+
+func dashboardSegmentsInlineSafe(segments []exec.FilterSegmentRef) bool {
+	inlineSafe := func(value string) bool {
+		return value != "" && strings.TrimSpace(value) == value &&
+			!strings.ContainsAny(value, ",&=?\r\n")
+	}
+	for _, segment := range segments {
+		if !inlineSafe(segment.ID) {
+			return false
+		}
+		for _, variable := range segment.Variables {
+			if !inlineSafe(variable.Name) || len(variable.Values) == 0 {
+				return false
+			}
+			for _, value := range variable.Values {
+				if !inlineSafe(value) {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 // dictOwner tags the one-shot dictionary fetch; the app routes its result
@@ -226,6 +290,10 @@ type dataMsg struct {
 // queries, calls are never cancelled mid-flight; stale results are dropped
 // via seq.
 func (d *dataSource) call(owner any, seq int, name string, scope catalog.Scope, dql string) tea.Cmd {
+	return d.callContext(context.Background(), owner, seq, name, scope, dql)
+}
+
+func (d *dataSource) callContext(ctx context.Context, owner any, seq int, name string, scope catalog.Scope, dql string) tea.Cmd {
 	return func() tea.Msg {
 		start := time.Now()
 		src := d.sources[name]
@@ -233,7 +301,7 @@ func (d *dataSource) call(owner any, seq int, name string, scope catalog.Scope, 
 			return dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start),
 				err: fmt.Errorf("data source %q is not wired", name)}
 		}
-		records, err := src(context.Background(), scope, dql)
+		records, err := src(ctx, scope, dql)
 		return dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start), records: records, err: err}
 	}
 }
@@ -260,14 +328,71 @@ func (d *dataSource) queryCapped(owner any, seq int, dql string, maxRecords int6
 	return d.run(owner, seq, dql, maxRecords, false)
 }
 
+// queryOpts tunes one DQL execution (dashboard tile timeframe / limits).
+type queryOpts struct {
+	maxRecords     int64
+	scanLimitGB    float64
+	timeframeStart string
+	timeframeEnd   string
+	enrichMetrics  bool
+	segments       []exec.FilterSegmentRef
+	segmentsSet    bool
+}
+
+// queryWithOpts runs a DQL query with explicit timeframe bounds and limits.
+func (d *dataSource) queryWithOpts(owner any, seq int, dql string, opts queryOpts) tea.Cmd {
+	return d.queryWithOptsContext(context.Background(), owner, seq, dql, opts)
+}
+
+func (d *dataSource) queryWithOptsContext(ctx context.Context, owner any, seq int, dql string, opts queryOpts) tea.Cmd {
+	if opts.maxRecords <= 0 {
+		opts.maxRecords = 1000
+	}
+	return d.runWithOptsContext(ctx, owner, seq, dql, opts)
+}
+
+func (d *dataSource) queryExecutionOptions(qopts queryOpts) exec.DQLExecuteOptions {
+	opts := d.execOpts(qopts.maxRecords, qopts.enrichMetrics)
+	if qopts.segmentsSet {
+		opts.Segments = qopts.segments
+	}
+	if qopts.scanLimitGB > 0 {
+		opts.DefaultScanLimitGbytes = qopts.scanLimitGB
+	}
+	if qopts.timeframeStart != "" {
+		opts.DefaultTimeframeStart = qopts.timeframeStart
+	}
+	if qopts.timeframeEnd != "" {
+		opts.DefaultTimeframeEnd = qopts.timeframeEnd
+	}
+	return opts
+}
+
 func (d *dataSource) run(owner any, seq int, dql string, maxRecords int64, enrichMetrics bool) tea.Cmd {
+	return d.runWithOpts(owner, seq, dql, queryOpts{maxRecords: maxRecords, enrichMetrics: enrichMetrics})
+}
+
+func (d *dataSource) runWithOpts(owner any, seq int, dql string, qopts queryOpts) tea.Cmd {
+	return d.runWithOptsContext(context.Background(), owner, seq, dql, qopts)
+}
+
+func (d *dataSource) runWithOptsContext(ctx context.Context, owner any, seq int, dql string, qopts queryOpts) tea.Cmd {
 	return func() tea.Msg {
 		start := time.Now()
+		if d.runOptionsFn != nil {
+			records, err := d.runOptionsFn(ctx, dql, d.queryExecutionOptions(qopts))
+			return dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start), records: records, err: err}
+		}
+		if d.runContextFn != nil {
+			records, err := d.runContextFn(ctx, dql)
+			return dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start), records: records, err: err}
+		}
 		if d.runFn != nil {
 			records, err := d.runFn(dql)
 			return dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start), records: records, err: err}
 		}
-		resp, err := d.exec.ExecuteQueryWithContext(context.Background(), dql, d.execOpts(maxRecords, enrichMetrics))
+		execOpts := d.queryExecutionOptions(qopts)
+		resp, err := d.exec.ExecuteQueryWithContext(ctx, dql, execOpts)
 		msg := dataMsg{owner: owner, seq: seq, dql: dql, elapsed: time.Since(start), err: rewriteSegmentVarError(err)}
 		if err == nil {
 			if resp == nil {

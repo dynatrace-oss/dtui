@@ -66,12 +66,15 @@ keyboard, from a symptom to its cause, without writing a single query.
   the next view, so you never write a query and never run an unbounded scan.
 - **Broad coverage.** Problems, services, hosts, processes, Kubernetes, AWS,
   Azure, GCP, databases, traces, logs with pattern clustering, events, RUM,
-  security, SLOs with live evaluation, a Grail data explorer, and a Smartscape
-  topology navigator.
-- **DQL underneath, not in your way.** Every view is a curated DQL query.
+  security, SLOs with live evaluation, read-only dashboard documents, a Grail
+  data explorer, and a Smartscape topology navigator.
+- **DQL underneath, not in your way.** Most views are curated DQL queries.
   `ctrl+q` shows the generated query when curation runs out.
-- **Strictly read-only.** It never creates, edits, deletes, or executes anything
-  on your environment, by design ([ADR-0011](docs/adr/0011-strictly-read-only.md)).
+- **Strictly read-only.** It never changes tenant state or executes
+  tenant-authored code/analyzers, by design
+  ([ADR-0011](docs/adr/0011-strictly-read-only.md)). Dashboard data tiles run
+  read-only DQL through the existing query path
+  ([ADR-0021](docs/adr/0021-read-only-dashboard-viewer.md)).
   To act on what you found, `c` copies the equivalent
   [dtctl](https://github.com/Dynatrace/dtctl) command.
 - **Zero new auth.** It reuses your dtctl contexts and credentials, read-only.
@@ -107,6 +110,7 @@ More flows (Kubernetes crashloop, slow frontend) are in the
 | **Real User Monitoring** | RUM Applications, Sessions and user events |
 | **Security** | Vulnerabilities, runtime attacks |
 | **Reliability** | SLOs with live evaluation, detectors, workflows |
+| **Dashboards** | Saved dashboard documents (read-only terminal viewer) |
 | **Explore** | Smartscape topology navigator, Grail data explorer, DQL query view |
 | **Fleet** | OneAgent fleet and logs |
 
@@ -140,6 +144,15 @@ credential store. Details in [docs/design/tui.md](docs/design/tui.md) and the
 | `S` | Pick Grail filter segments |
 | `ctrl+q` | Show the generated DQL |
 | `?` | Full key reference |
+
+### Dashboard viewer
+
+From `:dashboards`, press `enter` to open a document. Use `j/k` or `h/l` to
+focus tiles, `pgdn`/`pgup` or `ctrl+d`/`ctrl+u` to page through the grid,
+`enter` to zoom, and `esc` to return. Press `v` to edit variables,
+`ctrl+q` to reveal the selected tile's DQL, `c` to copy its query command, and
+`o` to open the dashboard in the web UI. The terminal viewer is read-only and
+terminal-grade; code and analyzer tiles are never executed.
 
 ## Install
 

@@ -1,0 +1,49 @@
+ ▛▞▟ dtui  ·  context:test @ synthetic.example.invalid  ·  ● readonly                                                                                   last 2h
+ dashboards › dashboard: Synthetic gallery › query ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+┃ fetch synthetic.dashboard | filter tile == "single-plain"
+┃
+┃
+  no query run yet — enter runs, ctrl+q from any view reveals its DQL here
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ enter run  ctrl+j newline  tab results

@@ -27,11 +27,12 @@ type tableView struct {
 	rows []map[string]any // after /-filter and sort
 	scroller
 
-	loading bool
-	err     error
-	seq     int
-	dql     string
-	elapsed string
+	loading      bool
+	err          error
+	seq          int
+	dql          string
+	elapsed      string
+	queryOptions *queryOpts
 
 	sortCol  int // -1 = fetch order
 	sortDesc bool
@@ -390,6 +391,9 @@ func (v *tableView) fetch() tea.Cmd {
 	v.dql = v.composeDQL()
 	if v.spec.API != "" {
 		return v.ds.call(v, v.seq, v.spec.API, v.scope, v.dql)
+	}
+	if v.queryOptions != nil {
+		return v.ds.queryWithOpts(v, v.seq, v.dql, *v.queryOptions)
 	}
 	if v.spec.RecordCap > 0 {
 		return v.ds.queryCapped(v, v.seq, v.dql, v.spec.RecordCap)
@@ -908,6 +912,11 @@ func (v *tableView) handleKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		if catalog.IsVulnerability(rec) {
 			return func() tea.Msg { return vulnMsg{rec: rec} }
+		}
+		if v.spec.Name == "dashboards" && catalog.Str(rec, "id") != "" {
+			return func() tea.Msg {
+				return dashboardMsg{id: catalog.Str(rec, "id"), name: catalog.Str(rec, "name"), rec: rec}
+			}
 		}
 		return v.inspect(rec)
 	case "w":

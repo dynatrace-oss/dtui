@@ -7,6 +7,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -490,6 +491,9 @@ func (a *app) dispatch(msg tea.Msg) tea.Cmd {
 	case vulnMsg:
 		return a.navigate(newVulnerabilityView(a.ds, msg.rec, a.tf), false)
 
+	case dashboardMsg:
+		return a.navigate(newDashboardView(a.ds, msg.id, msg.name, msg.rec, a.tf), false)
+
 	case metricsMsg:
 		return a.navigate(newMetricsView(a.ds, msg.entity, a.tf), false)
 
@@ -519,7 +523,13 @@ func (a *app) dispatch(msg tea.Msg) tea.Cmd {
 		}
 
 	case queryMsg:
-		return a.navigate(newQueryView(a.ds, msg.dql, a.tf, a.qhist), false)
+		v := newQueryView(a.ds, msg.dql, a.tf, a.qhist)
+		if msg.optsSet {
+			v.setQueryOptions(msg.opts)
+		} else if msg.segmentsSet {
+			v.setQuerySegments(msg.segments)
+		}
+		return a.navigate(v, false)
 
 	case segmentListMsg:
 		return a.handleSegmentList(msg)
@@ -545,10 +555,27 @@ func (a *app) dispatch(msg tea.Msg) tea.Cmd {
 		}
 		return tea.Batch(a.top().Refresh(), a.scheduleRefresh())
 
+	case markdownRenderMsg:
+		seen := map[viewModel]bool{}
+		var cmds []tea.Cmd
+		for _, view := range append(append([]viewModel{}, a.stack...), a.prev...) {
+			if seen[view] {
+				continue
+			}
+			seen[view] = true
+			dashboard, ok := view.(*dashboardView)
+			if ok && dashboard == msg.view {
+				if cmd := dashboard.Update(msg); cmd != nil {
+					cmds = append(cmds, cmd)
+				}
+			}
+		}
+		return tea.Batch(cmds...)
+
 	case spinnerTickMsg:
 		if a.busy() {
 			theme.Tick()
-			return spinTick()
+			return tea.Batch(a.top().Update(msg), spinTick())
 		}
 		a.spinning = false
 		return nil
@@ -587,6 +614,7 @@ func (a *app) navigate(view viewModel, replace bool) tea.Cmd {
 	a.notice = queryNotice{}
 	a.prev = a.stack
 	if replace {
+		suspendDroppedViews(a.stack, nil)
 		a.stack = []viewModel{view}
 	} else {
 		a.stack = append(append([]viewModel{}, a.stack...), view)
@@ -596,6 +624,23 @@ func (a *app) navigate(view viewModel, replace bool) tea.Cmd {
 		view.Update(bodySizeMsg{width: a.width, height: a.bodyHeight()}),
 		view.Init(),
 	)
+}
+
+func suspendDroppedViews(removed, retained []viewModel) {
+	keep := make(map[viewModel]bool, len(retained))
+	for _, view := range retained {
+		keep[view] = true
+	}
+	seen := make(map[viewModel]bool, len(removed))
+	for _, view := range removed {
+		if keep[view] || seen[view] {
+			continue
+		}
+		seen[view] = true
+		if s, ok := view.(suspender); ok {
+			s.Suspend()
+		}
+	}
 }
 
 func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
@@ -680,10 +725,29 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 			return status("scope unpinned")
 		case "ctrl+q":
 			dql := ""
+			var segments []exec.FilterSegmentRef
+			segmentsSet := false
+			var opts queryOpts
+			optsSet := false
 			if p, ok := top.(dqlProvider); ok {
 				dql = p.DQL()
 			}
-			return func() tea.Msg { return queryMsg{dql: dql} }
+			if dashboard, ok := top.(*dashboardView); ok {
+				if tile := dashboard.focusedTile(); tile != nil {
+					segments = append([]exec.FilterSegmentRef(nil), tile.segments...)
+					segmentsSet = true
+					opts = queryOpts{
+						timeframeStart: tile.timeframeStart,
+						timeframeEnd:   tile.timeframeEnd,
+						segments:       segments,
+						segmentsSet:    true,
+					}
+					optsSet = true
+				}
+			}
+			return func() tea.Msg {
+				return queryMsg{dql: dql, segments: segments, segmentsSet: segmentsSet, opts: opts, optsSet: optsSet}
+			}
 		case "y":
 			return a.yankSelection()
 		case "c":
@@ -708,6 +772,7 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 			)
 		case "-":
 			if a.prev != nil {
+				suspendDroppedViews(a.stack, a.prev)
 				a.stack, a.prev = a.prev, a.stack
 				return a.top().Update(bodySizeMsg{width: a.width, height: a.bodyHeight()})
 			}
@@ -721,7 +786,8 @@ func (a *app) handleKey(msg tea.KeyMsg) tea.Cmd {
 			if len(a.stack) > 1 {
 				a.prev = a.stack
 				popped := top
-				a.stack = a.stack[:len(a.stack)-1]
+				suspendDroppedViews([]viewModel{popped}, a.stack[:len(a.stack)-1])
+				a.stack = slices.Clone(a.stack[:len(a.stack)-1])
 				a.notice = queryNotice{} // stale for the view we just left
 				if tf, ok := a.windowBelow[popped]; ok {
 					delete(a.windowBelow, popped)
@@ -1054,7 +1120,8 @@ func (a *app) applyFacetBelow(msg applyFacetMsg) tea.Cmd {
 			return statusErr(fmt.Sprintf("%s rows carry no %s field", tv.spec.Name, msg.field))
 		}
 		a.prev = a.stack
-		a.stack = a.stack[:i+1]
+		suspendDroppedViews(a.stack[i+1:], a.stack[:i+1])
+		a.stack = slices.Clone(a.stack[:i+1])
 		return tv.addFacet(catalog.Facet{Field: msg.field, Value: msg.value, Tokens: msg.tokens})
 	}
 	return statusErr("no list view beneath to facet")
@@ -1288,10 +1355,10 @@ func (a *app) renderFooter() string {
 	case a.notice.text != "" && a.notice.warn:
 		line2 = " " + theme.Warn.Render("⚠ "+a.notice.text)
 	case a.notice.text != "":
-		line2 = " " + theme.Echo.Render("≈ "+a.notice.text)
+		line2 = " " + theme.Echo.Render("≈ "+strings.Join(strings.Fields(a.notice.text), " "))
 	default:
 		if echo := a.top().Echo(); echo != "" {
-			line2 = " " + theme.Echo.Render("≡ "+echo)
+			line2 = " " + theme.Echo.Render("≡ "+strings.Join(strings.Fields(echo), " "))
 		}
 	}
 	return line1 + "\n" + ansi.Truncate(line2, a.width, "…")

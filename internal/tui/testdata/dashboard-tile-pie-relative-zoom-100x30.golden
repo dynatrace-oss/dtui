@@ -1,0 +1,7 @@
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=timeout  $Limit=10  $Scr…
+ Pie relative grouped   [pie S]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ███████████████████████████████████████████████████████████████████████████████▓
+ ● checkout  997 (99.7%)
+ ● payments  3 (0.3%)

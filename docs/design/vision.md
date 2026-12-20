@@ -7,8 +7,9 @@ questions get settled by citation, not relitigated per PR. The underlying
 decisions are recorded as ADRs
 ([0012](../adr/0012-navigate-analyze-mutate.md),
 [0013](../adr/0013-query-budget.md),
-[0014](../adr/0014-breadth-not-depth.md), plus the earlier ones they build
-on); this file is the usable summary and the feature gate.
+[0014](../adr/0014-breadth-not-depth.md),
+[0021](../adr/0021-read-only-dashboard-viewer.md), plus the earlier ones they
+build on); this file is the usable summary and the feature gate.
 
 ## Mission
 
@@ -49,8 +50,9 @@ can't do both is incomplete.
 1. **Render to decide, not to present**
    ([ADR-0014](../adr/0014-breadth-not-depth.md)). Sparklines, badges, and
    gradient bars exist so you can pick the next keystroke at a glance.
-   Presentation-grade output — axes, legends, dashboard tiles, report
-   quality — is the web UI's job.
+   Dashboard documents have a narrow terminal-grade viewer
+   ([ADR-0021](../adr/0021-read-only-dashboard-viewer.md)); presentation-grade
+   output and full-fidelity dashboard rendering remain the web UI's job.
 2. **Breadth across nouns, capped depth per noun**
    ([ADR-0014](../adr/0014-breadth-not-depth.md)). Every primitive an
    operator thinks in gets a view; no primitive gets an analytics suite.
@@ -58,8 +60,10 @@ can't do both is incomplete.
 3. **Every keystroke has a query budget**
    ([ADR-0013](../adr/0013-query-budget.md)). One primary scoped query per
    navigation action, one batched enrichment per page, no cross-signal
-   correlation in curated views. The escape hatch is user-owned, with cost
-   made visible rather than forbidden.
+   correlation in curated views. Dashboard documents are an explicit
+   exception to the one-primary-plus-one-enrichment rule, with the enforced
+   read-only budget defined in ADR-0021. The escape hatch is user-owned, with
+   cost made visible rather than forbidden.
 4. **Zero configuration** ([ADR-0010](../adr/0010-curated-defaults-runtime-discovery.md)).
    dtui works on an arbitrary tenant out of the box: curated defaults plus
    runtime discovery, never per-user setup. Configuration surface *is*
@@ -90,7 +94,8 @@ Reviewed against, not guaranteed to the millisecond:
 3. It fits the query budget ([ADR-0013](../adr/0013-query-budget.md)).
 4. It is catalog data — a ViewSpec/TabSpec, not a bespoke screen
    ([ADR-0003](../adr/0003-declarative-view-catalog.md)); a bespoke screen
-   requires an ADR.
+   requires an ADR. Dashboard documents are the documented exception in
+   [ADR-0021](../adr/0021-read-only-dashboard-viewer.md).
 5. At its depth cap it hands over — deep link or command echo — instead of
    growing ([ADR-0014](../adr/0014-breadth-not-depth.md)).
 6. It works with zero configuration on an arbitrary tenant
@@ -105,8 +110,10 @@ The standing "no" list — including decisions already made, so the fence is
 one place:
 
 - **Not a mutation surface** ([ADR-0011](../adr/0011-strictly-read-only.md)).
-- **Not a dashboard renderer** — dashboards/notebooks are listed and
-  deep-linked, never rendered as tiles.
+- **Not a presentation-grade dashboard renderer** — the read-only,
+  terminal-grade document viewer is narrowly defined by
+  [ADR-0021](../adr/0021-read-only-dashboard-viewer.md); full-fidelity
+  dashboards and notebooks remain in the web UI.
 - **Not a query IDE** — the DQL hatch is one view, not the center of gravity.
 - **Not an agent surface** — agents keep the JSON envelope.
 - **No graph drawing** ([ADR-0009](../adr/0009-navigate-dont-draw.md)).

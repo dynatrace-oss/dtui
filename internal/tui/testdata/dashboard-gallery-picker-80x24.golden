@@ -1,0 +1,24 @@
+ ▛▞▟ dtui  ·  context:test @ synthetic.example.invalid  ·  ● readonly   last 2h
+ dashboards › dashboard: Synthetic gallery ────────────────────────────────────
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=time…
+
+╭─────────────────────────────────────────────────────────────────────────────╮
+│  Dashboard Variables                                                        │
+│                                                                             │
+│  ▸ $Service            (query)  = checkout                                  │
+│    $Environment        (csv)  = All (2)                                     │
+│    $Dimension          (text)  = service.name                               │
+│    $Phrase             (text)  = timeout                                    │
+│    $Limit              (text)  = 10                                         │
+│    $Scripted           (code variable — default only)  = synthetic-default  │
+╰─────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+ j/k variable  enter edit  esc close
+ ≡ dtctl query 'fetch synthetic.dashboard | filter tile == "single-plain"' --de…

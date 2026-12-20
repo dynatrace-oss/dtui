@@ -1,0 +1,11 @@
+╭──────────────────────────────────────╮
+│ Record list [records S 2]            │
+│   record 1/2                         │
+│  count  1                            │
+│  duration  2.3ms                     │
+│  name  first                         │
+│  ─────────────────────────────────   │
+│   record 2/2                         │
+│  count  2                            │
+│ … +2 more lines (enter to zoom)      │
+╰──────────────────────────────────────╯

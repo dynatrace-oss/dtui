@@ -14,6 +14,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/iam"
 	"github.com/Dynatrace/dtctl/pkg/resources/segment"
 	"github.com/Dynatrace/dtctl/pkg/resources/slo"
+	sdkdocument "github.com/Dynatrace/dtctl/sdk/api/document"
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 )
 
@@ -184,6 +185,73 @@ type fakeDashboardAPI struct {
 	gotFilter document.DocumentFilters
 	list      *document.DocumentList
 	err       error
+}
+
+type fakeDashboardDocAPI struct {
+	gotID string
+	doc   *sdkdocument.Document
+	err   error
+}
+
+type blockingDashboardDocAPI struct {
+	started chan struct{}
+}
+
+func (f *blockingDashboardDocAPI) Get(ctx context.Context, id string) (*sdkdocument.Document, error) {
+	close(f.started)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (f *fakeDashboardDocAPI) Get(_ context.Context, id string) (*sdkdocument.Document, error) {
+	f.gotID = id
+	return f.doc, f.err
+}
+
+func TestDashboardDocSourceFetchesContent(t *testing.T) {
+	api := &fakeDashboardDocAPI{doc: &sdkdocument.Document{
+		ID: "dash-1", Name: "Fleet", Type: "dashboard", Version: 3,
+		Content: []byte(`{"version":21,"tiles":{},"layouts":{}}`),
+	}}
+	recs, err := dashboardDocSource(api)(context.Background(), catalog.Scope{}, "dash-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api.gotID != "dash-1" {
+		t.Fatalf("got id %q, want dash-1", api.gotID)
+	}
+	if len(recs) != 1 || recs[0]["content"] != `{"version":21,"tiles":{},"layouts":{}}` || recs[0]["version"] != "3" {
+		t.Fatalf("unexpected records: %+v", recs)
+	}
+	if _, err := dashboardDocSource(api)(context.Background(), catalog.Scope{}, "  "); err == nil {
+		t.Fatal("expected error for empty dashboard id")
+	}
+}
+
+func TestDashboardDocSourceReturnsOnContextCancellation(t *testing.T) {
+	api := &blockingDashboardDocAPI{started: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := dashboardDocSource(api)(ctx, catalog.Scope{}, "dashboard-synthetic-blocked")
+		result <- err
+	}()
+
+	select {
+	case <-api.started:
+	case <-time.After(time.Second):
+		t.Fatal("document GET did not start")
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("source error = %v, want context.Canceled", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("source waited for the blocking document GET after cancellation")
+	}
 }
 
 func (f *fakeDashboardAPI) List(filters document.DocumentFilters) (*document.DocumentList, error) {

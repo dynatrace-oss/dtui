@@ -202,8 +202,17 @@ func FloatValue(v any) (float64, bool) {
 	switch val := v.(type) {
 	case float64:
 		return val, true
+	case float32:
+		return float64(val), true
+	case int:
+		return float64(val), true
+	case int64:
+		return float64(val), true
+	case json.Number:
+		f, err := val.Float64()
+		return f, err == nil
 	case string:
-		f, err := strconv.ParseFloat(val, 64)
+		f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
 		if err != nil {
 			return 0, false
 		}

@@ -5,6 +5,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Dynatrace/dtctl/pkg/exec"
+
 	"github.com/dynatrace-oss/dtui/internal/tui/catalog"
 )
 
@@ -37,6 +39,8 @@ type keyHint struct {
 // busyReporter is implemented by views that know when they are waiting on
 // data; the app animates the loading spinner while the visible view is busy.
 type busyReporter interface{ Busy() bool }
+
+type suspender interface{ Suspend() }
 
 // --- navigation messages ------------------------------------------------------
 
@@ -156,7 +160,11 @@ type navMsg struct {
 
 // queryMsg opens the DQL escape hatch, optionally pre-filled (reveal query).
 type queryMsg struct {
-	dql string
+	dql         string
+	segments    []exec.FilterSegmentRef
+	segmentsSet bool
+	opts        queryOpts
+	optsSet     bool
 }
 
 // inspectMsg opens the record inspector for a selected row.
@@ -187,6 +195,13 @@ type problemMsg struct {
 // vulnerability record (summarized list row or raw state report).
 type vulnMsg struct {
 	rec map[string]any
+}
+
+// dashboardMsg opens the interactive dashboard viewer for a dashboard document.
+type dashboardMsg struct {
+	id   string
+	name string
+	rec  map[string]any
 }
 
 // metricsMsg opens the canned metrics charts for an entity.

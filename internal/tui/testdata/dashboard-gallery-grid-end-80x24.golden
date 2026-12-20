@@ -1,0 +1,24 @@
+ ▛▞▟ dtui  ·  context:test @ synthetic.example.invalid  ·  ● readonly   last 2h
+ dashboards › dashboard: Synthetic gallery ────────────────────────────────────
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=time…
+╰────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯
+╭────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮
+│ Query error [table S]  │ │ Empty result [table S] │ │ Loading result         │
+│ ✗ synthetic query      │ │ ∅ no data in timeframe │ │  1                     │
+│   error                │ │                        │ │  value                 │
+╰────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯
+╭────────────────────────╮ ╭────────────────────────╮ ╭────────────────────────╮
+│ Unknown visualization  │ │ Variable modifiers     │ │ Multi-series line wit… │
+│  FIELD                 │ │  COUNT                 │ │        16┤⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⠤⠊ │
+│  fallback              │ │  5                     │ │          │⠀⠀⠀⠀⠀⠀⣀⠔⠊⡡⠔⠊ │
+│                        │ │                        │ │          │⠀⠀⢀⡀⢔⡩⠔⣊⡡⠤⠒⢊ │
+│                        │ │                        │ │         0┤⣤⣲⣵⣞⣓⠥⠭⠒⠒⠊⠉⠁ │
+│                        │ │                        │ │           23:00  01:00 │
+│                        │ │                        │ │  ● checkout · errors   │
+│                        │ │                        │ │  ● checkout · requests │
+│                        │ │                        │ │  ● payments · errors   │
+│                        │ │                        │ │  ● payments · requests │
+╰────────────────────────╯ ╰────────────────────────╯ ╰────────────────────────╯
+ j/k tile  enter zoom  v vars  ctrl+q DQL  o browser  pgdn page down  pgup page…
+ ≡ dtctl query 'fetch synthetic.dashboard | filter tile == "line-multi-legend"'…

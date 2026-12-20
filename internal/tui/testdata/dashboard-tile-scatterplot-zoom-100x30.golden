@@ -1,0 +1,30 @@
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=timeout  $Limit=10  $Scr…
+ Scatterplot   [scatter S]
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ avg ms
+2.05┤                                                                                          •
+    │
+    │
+    │
+    │
+    │
+    │
+    │
+    │
+    │
+    │
+    │
+0.98┤
+    │                                                •
+    │
+    │
+    │
+    │
+    │
+    │                 •
+    │
+    │
+    │
+   0┤•
+ spans 0 → 25.9k

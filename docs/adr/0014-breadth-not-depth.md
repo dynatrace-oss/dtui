@@ -1,6 +1,7 @@
 # ADR-0014: Breadth across nouns, capped depth; render to decide
 
-**Status:** Accepted · **Date:** 2026-07-14
+**Status:** Accepted · dashboard-rendering clause superseded by
+[ADR-0021](0021-read-only-dashboard-viewer.md) · **Date:** 2026-07-14
 
 ## Context
 
@@ -23,9 +24,9 @@ tab. Bespoke pages stay the enumerated exceptions
 trace waterfall, navigator — and a new one requires an ADR.
 
 Rendering exists to **pick the next keystroke**: glanceable sparklines,
-badges, gradient bars, color-coded severity. Never to present:
-no presentation-grade charts, no dashboard-tile rendering, no report
-output.
+badges, gradient bars, color-coded severity. It does not reproduce
+presentation-grade charts or report output. Dashboards are a documented
+read-only, terminal-grade exception; they do not aim to match the web UI.
 
 ## Consequences
 

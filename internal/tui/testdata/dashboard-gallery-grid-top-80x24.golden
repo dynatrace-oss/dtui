@@ -1,0 +1,24 @@
+ ▛▞▟ dtui  ·  context:test @ synthetic.example.invalid  ·  ● readonly   last 2h
+ dashboards › dashboard: Synthetic gallery ────────────────────────────────────
+ Synthetic gallery   7d   49 tiles
+ $Service=checkout  $Environment=All (2)  $Dimension=service.name  $Phrase=time…
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Markdown [markdown]                                                          │
+│    Synthetic dashboard                                                       │
+│                                                                              │
+│   A bold note with a safe link https://example.invalid.                      │
+│                                                                              │
+│   • first item                                                               │
+│ … +7 more lines (enter to zoom)                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────╮ ╭─────────────────╮ ╭─────────────────╮ ╭──────────────────╮
+│ Single value    │ │ Single sparkli… │ │ Single trend    │ │ Threshold value  │
+│  42.5 req/s     │ │  12             │ │  0.73           │ │   104            │
+│  requests       │ │  value          │ │  cpu            │ │  errors          │
+│                 │ │  ▁▁▂▃▄▃▃▃▃▄▅▆█  │ │  ▁▁▂▂▃▄▅▆█▇▇▆▆  │ │                  │
+│                 │ │                 │ │  ▲ +73.8%       │ │                  │
+╰─────────────────╯ ╰─────────────────╯ ╰─────────────────╯ ╰──────────────────╯
+╭─────────────────────────────────────╮ ╭──────────────────────────────────────╮
+│ Meter custom bounds [meter S 1]     │ │ Meter data bounds [meter S 1]        │
+ j/k tile  enter zoom  v vars  ctrl+q DQL  o browser  pgdn page down  pgup page…
+ ≡ dtctl get dashboard 'dashboard-synthetic-001'

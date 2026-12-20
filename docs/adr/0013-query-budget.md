@@ -1,6 +1,7 @@
 # ADR-0013: Every keystroke has a query budget
 
-**Status:** Accepted · **Date:** 2026-07-14
+**Status:** Accepted · dashboard documents are an explicit exception defined
+in [ADR-0021](0021-read-only-dashboard-viewer.md). **Date:** 2026-07-14
 
 ## Context
 

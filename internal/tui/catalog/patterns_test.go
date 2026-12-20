@@ -123,7 +123,7 @@ func TestLogsPatternScope(t *testing.T) {
 }
 
 func TestShellSingleQuoteEscapesEmbeddedQuotes(t *testing.T) {
-	if got, want := shellSingleQuote(`it's`), `'it'\''s'`; got != want {
-		t.Errorf("shellSingleQuote = %s, want %s", got, want)
+	if got, want := ShellSingleQuote(`it's`), `'it'\''s'`; got != want {
+		t.Errorf("ShellSingleQuote = %s, want %s", got, want)
 	}
 }
