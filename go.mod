@@ -4,17 +4,17 @@ go 1.26.12
 
 require (
 	github.com/Dynatrace/dtctl v0.49.0
-	github.com/Dynatrace/dtctl/sdk v0.49.0
+	github.com/Dynatrace/dtctl/sdk v0.50.0
 	github.com/adrg/xdg v0.5.3
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/glamour v1.0.1
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
-	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/muesli/termenv v0.16.0
 	github.com/spf13/cobra v1.10.2
-	github.com/yuin/goldmark v1.7.17
+	github.com/yuin/goldmark v1.8.8
 	golang.org/x/term v0.49.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
