@@ -79,6 +79,14 @@ commit these files themselves.
   the Go toolchain. If the extension is ever distributed, it needs its own
   notice (xterm.js and addon-fit are MIT, `wasm_exec.js` is BSD-3-Clause).
 
+## Homebrew tap
+
+GoReleaser pushes the cask to a branch `dtui-<tag>` of
+`dynatrace-oss/homebrew-tap` and opens a pull request, because the tap's org
+ruleset requires pull requests on its default branch. Merge that PR to publish
+the cask. The GitHub App behind `HOMEBREW_TAP_APP_ID` needs **Contents** and
+**Pull requests** write access on the tap.
+
 ## Verifying a release
 
 Download an archive and `checksums.txt` into an empty directory, then follow
