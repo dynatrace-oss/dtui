@@ -776,7 +776,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/charmbracelet/x/ansi v0.12.1 (MIT)
+github.com/charmbracelet/x/ansi v0.12.2 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -2231,7 +2231,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 ================================================================================
-github.com/lucasb-eyer/go-colorful v1.4.1 (MIT)
+github.com/lucasb-eyer/go-colorful v1.5.0 (MIT)
 ================================================================================
 
 --- LICENSE ---
@@ -2321,7 +2321,7 @@ SOFTWARE.
 
 
 ================================================================================
-github.com/mattn/go-runewidth v0.0.31 (MIT)
+github.com/mattn/go-runewidth v0.0.34 (MIT)
 ================================================================================
 
 --- LICENSE ---
