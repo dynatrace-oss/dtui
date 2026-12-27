@@ -40,3 +40,10 @@ updates:
       prefix: "chore(ci)"
     cooldown:
       default-days: 3
+    groups:
+      # One PR per run for routine action bumps; majors stay separate so
+      # breaking changes get their own review.
+      github-actions-minor-patch:
+        update-types:
+          - minor
+          - patch
