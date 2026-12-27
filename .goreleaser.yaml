@@ -93,6 +93,11 @@ homebrew_casks:
       owner: dynatrace-oss
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+      # The tap requires pull requests on its default branch, so push a branch
+      # and open a PR instead of committing directly.
+      branch: "dtui-{{ .Tag }}"
+      pull_request:
+        enabled: true
     homepage: https://github.com/dynatrace-oss/dtui
     description: "Interactive, keyboard-driven terminal UI for Dynatrace"
     # auto skips the tap push for prerelease tags.
