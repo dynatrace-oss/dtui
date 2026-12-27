@@ -101,6 +101,13 @@ with the `republish_tag` input set to that tag (for example `v0.2.0`). It skips
 release-please, builds the tag unchanged with the `.goreleaser.yaml` of the
 dispatched ref, and uploads into the existing release. The tag is never moved.
 
+A republish sets `release.replace_existing_artifacts: true` in the config it
+builds with, so assets left by an earlier partial run are replaced rather than
+rejected with `422 already_exists`. Every artifact is rebuilt (the build date
+and signatures differ), so after a republish the archives, `checksums.txt`,
+SBOMs, signature, provenance attestation and Homebrew cask all describe the
+new files, and the bytes of the earlier assets are gone.
+
 ## Release candidates
 
 Release candidates are not set up yet. If you add them, set `prerelease: true`

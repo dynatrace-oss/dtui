@@ -107,6 +107,15 @@ jobs:
           fi
           # Outside the checkout, so the tree GoReleaser builds stays clean at the tag.
           git show "$CONFIG_REF:.goreleaser.yaml" > "$RUNNER_TEMP/goreleaser.yaml"
+          # A republish rebuilds every artifact, and the rebuild is not
+          # byte-identical (build date, signatures). Replace the assets of an
+          # earlier partial run so the release, checksums, cask and attestation
+          # all describe the same files instead of failing with 422 already_exists.
+          if [[ "$(grep -c '^release:$' "$RUNNER_TEMP/goreleaser.yaml")" != "1" ]]; then
+            echo "::error::Expected exactly one top-level 'release:' block in .goreleaser.yaml."
+            exit 1
+          fi
+          sed -i 's/^release:$/release:\n  replace_existing_artifacts: true/' "$RUNNER_TEMP/goreleaser.yaml"
           echo "args=--config $RUNNER_TEMP/goreleaser.yaml" >> "$GITHUB_OUTPUT"
           echo "Building $TAG ($(git rev-parse HEAD)) with .goreleaser.yaml from $CONFIG_REF"
 
